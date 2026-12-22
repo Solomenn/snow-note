@@ -44,7 +44,24 @@ extension Note {
 
 // 所有便签 + 哪一张是"当前便签"（落下来的玻璃上显示的那张）。存在 ~/Library/Application Support/SnowNote/notes.json
 final class Store: ObservableObject {
-    @Published var notes: [Note] = [] { didSet { scheduleSave() } }
+    @Published var notes: [Note] = [] { didSet { scheduleSave(); traceChange(oldValue) } }
+    // 测试用：设了 traceFile 时，每次有便签的字变了，就把变化和调用栈写进这个文件
+    static var traceFile: String?
+    private func traceChange(_ old: [Note]) {
+        guard let f = Store.traceFile else { return }
+        var out = ""
+        for n in notes {
+            let o = old.first { $0.id == n.id }
+            if o?.text != n.text || o?.sky != n.sky {
+                out += "No.\(n.seq) 「\(o?.text ?? "-")」→「\(n.text)」 sky「\(o?.sky ?? "-")」→「\(n.sky)」\n"
+                out += Thread.callStackSymbols.prefix(14).map { "    " + $0 }.joined(separator: "\n") + "\n"
+            }
+        }
+        guard !out.isEmpty else { return }
+        let url = URL(fileURLWithPath: f)
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(out.data(using: .utf8)!); h.closeFile() }
+        else { try? out.write(to: url, atomically: true, encoding: .utf8) }
+    }
     @Published var currentID: UUID? { didSet { scheduleSave() } }
 
     private let url: URL?

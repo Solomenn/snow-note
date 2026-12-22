@@ -7,6 +7,7 @@ import SwiftUI
 extension AppDelegate {
     func runScenario(part: Int, dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        Store.traceFile = "\(dir)/trace\(part).txt"
         var steps: [(String, () -> Void)] = []
         if part == 1 {
             steps = [
