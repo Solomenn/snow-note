@@ -14,22 +14,8 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: ./build.sh
-      - name: Snapshots
-        run: ./build/SnowNote.app/Contents/MacOS/SnowNote --snapshot shots
-      - name: Launch test
-        run: |
-          osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$PWD/shots/wallpaper.png\"" || true
-          sleep 1
-          ./build/SnowNote.app/Contents/MacOS/SnowNote --demo &
-          PID=$!
-          sleep 4
-          screencapture -x shots/live_0.png || true
-          sleep 0.4; screencapture -x shots/live_1.png || true
-          sleep 2; screencapture -x shots/live_2.png || true
-          kill -0 $PID
-          kill $PID
+      - name: Build, snapshots and launch test
+        run: scripts/build_and_shoot.sh
       - uses: actions/upload-artifact@v4
         with:
           name: shots

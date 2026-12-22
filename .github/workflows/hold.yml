@@ -1,0 +1,44 @@
+name: hold
+# 占住一台 macos-26：排到机器后不结束，每 20 秒看一次 main 有没有新代码，
+# 有就当场编译、截图，把应用和截图放到下载页（release latest）。GitHub 每个任务最多跑 6 小时，这里跑 5 小时 40 分钟。
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  hold:
+    runs-on: macos-26
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 占着机器，有新代码就编译
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=""
+          end=$((SECONDS + 340 * 60))
+          while [ $SECONDS -lt $end ]; do
+            git fetch -q origin main || { sleep 20; continue; }
+            head=$(git rev-parse origin/main)
+            if [ "$head" != "$last" ]; then
+              git checkout -q --force "$head"
+              echo "== $(date -u +%T) 编译 $head"
+              if scripts/build_and_shoot.sh > build.log 2>&1; then
+                (cd shots && zip -qr ../shots.zip .)
+                gh release delete latest -y --cleanup-tag || true
+                gh release create latest build/SnowNote.zip shots.zip build.log --target "$head" \
+                  --title "积雪便签 最新版" --notes "下载 SnowNote.zip，解压后把 SnowNote.app 拖进应用程序。"
+                echo "== 成功 $head"
+              else
+                # 失败：把日志放到 buildlog 这个发布里，方便查原因；下载页上的应用不动
+                gh release view buildlog >/dev/null 2>&1 || gh release create buildlog --title "编译日志" --notes "最近一次失败的编译日志"
+                gh release upload buildlog build.log --clobber
+                echo "== 失败 $head"
+                tail -30 build.log
+              fi
+              last="$head"
+            fi
+            sleep 20
+          done
