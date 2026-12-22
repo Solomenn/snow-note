@@ -25,6 +25,10 @@ final class FloatNotesManager {
             // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面；
             // 最右边 34 点是 × 按钮，不算拖动的地方
             let p = e.locationInWindow
+            if let edge = ResizeEdge.at(p, card: NSRect(origin: .zero, size: win.panel.frame.size).insetBy(dx: 10, dy: 10)) {
+                win.resize(edge)
+                return nil
+            }
             if p.y >= win.panel.frame.height - 10 - FloatNoteView.handle && p.x <= win.panel.frame.width - 10 - 34 {
                 win.panel.performDrag(with: e)
                 return nil
@@ -46,7 +50,19 @@ final class FloatNotesManager {
     }
 }
 
+// 一张小便签现在的宽、高。h 是 nil 时高度跟着字数变；拖过下边以后就是拖成的高，字多了在框里滚动
+final class FloatSize: ObservableObject {
+    @Published var w: CGFloat
+    @Published var h: CGFloat?
+    init(_ n: Note?) {
+        w = n?.fw.map { CGFloat($0) } ?? FloatNoteView.width
+        h = n?.fh.map { CGFloat($0) }
+    }
+}
+
 final class FloatNoteWindow {
+    private let dims: FloatSize
+    private var resizing = false
     let id: UUID
     let store: Store
     let panel: KeyPanel
@@ -55,6 +71,7 @@ final class FloatNoteWindow {
     init(store: Store, id: UUID, cascade: Int) {
         self.store = store
         self.id = id
+        dims = FloatSize(store.notes.first { $0.id == id })
         panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -64,7 +81,7 @@ final class FloatNoteWindow {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isMovable = true
         panel.hidesOnDeactivate = false
-        host = FirstClickHostingView(rootView: AnyView(FloatNoteView(store: store, id: id).environment(\.colorScheme, .dark)))
+        host = FirstClickHostingView(rootView: AnyView(FloatNoteView(store: store, id: id, dims: dims).environment(\.colorScheme, .dark)))
         panel.contentView = host
 
         // 位置：便签里记过就放回原处；没记过就从屏幕中间往右下错开一点（按已经钉着的张数错开）
@@ -93,9 +110,28 @@ final class FloatNoteWindow {
 
         // 拖到新位置后，记下左上角
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
-            guard let self else { return }
+            guard let self, !self.resizing else { return }   // 拖边时位置也会变，等松手再一起记
             self.store.setFloatPosition(self.id, x: Double(self.panel.frame.minX), y: Double(self.panel.frame.maxY))
         }
+    }
+
+    // 拖边：拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
+    func resize(_ edge: ResizeEdge) {
+        resizing = true
+        let f0 = panel.frame
+        let w0 = dims.w, h0 = f0.height - 20
+        panel.trackResize { dx, dy in
+            if edge.left || edge.right {
+                self.dims.w = min(max(w0 + (edge.left ? -dx : dx), FloatNoteView.minWidth), 900).rounded()
+            }
+            if edge.bottom { self.dims.h = min(max(h0 - dy, FloatNoteView.minHeight), 900).rounded() }
+            self.host.layoutSubtreeIfNeeded()
+            let w = self.dims.w + 20, h = self.dims.h.map { $0 + 20 } ?? self.host.fittingSize.height
+            self.panel.setFrame(NSRect(x: edge.left ? f0.maxX - w : f0.minX, y: f0.maxY - h, width: w, height: h), display: true)
+        }
+        resizing = false
+        store.setFloatFrame(id, w: Double(dims.w), h: dims.h.map { Double($0) },
+                            x: Double(panel.frame.minX), y: Double(panel.frame.maxY))
     }
 
     // 字变多变少时，左上角不动，高度跟着变
@@ -118,15 +154,19 @@ final class FloatNoteWindow {
 struct FloatNoteView: View {
     @ObservedObject var store: Store
     let id: UUID
+    @ObservedObject var dims: FloatSize
     @State private var snow: String
     @State private var pending: DispatchWorkItem?
     @FocusState private var focus: CardField?
     @State private var hover = false
 
-    static let width: CGFloat = 240
+    static let width: CGFloat = 240      // 没拖过时的宽
+    static let minWidth: CGFloat = 120
+    static let minHeight: CGFloat = 63   // 一行字
     static let handle: CGFloat = 20   // 最上面这么高的一条用来拖动
 
-    init(store: Store, id: UUID) {
+    init(store: Store, id: UUID, dims: FloatSize) {
+        self.dims = dims
         self.store = store
         self.id = id
         let n = store.notes.first { $0.id == id }
@@ -152,13 +192,14 @@ struct FloatNoteView: View {
             .padding(.top, 4)
             .padding(.trailing, -4)
             FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
-                     lineHeight: 19, charsPerLine: 16, minLines: 1, maxLines: 14)
+                     lineHeight: 19, charsPerLine: max(1, Int((dims.w - 14) / 14)), minLines: 1, maxLines: 14,
+                     fill: dims.h != nil)
                 .testSpot("floattext.\(id)")
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 12)
-        .frame(width: FloatNoteView.width, alignment: .leading)
+        .frame(width: dims.w, height: dims.h, alignment: .topLeading)
         .background(
             ZStack {
                 FrostedGlass(cornerRadius: 14)
@@ -169,6 +210,7 @@ struct FloatNoteView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .stroke(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.8))
+        .overlay(ResizeCursors())
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .padding(10)   // 给阴影留地方
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)

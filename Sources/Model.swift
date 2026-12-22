@@ -15,6 +15,8 @@ struct Note: Identifiable, Codable, Equatable {
     var floating = false      // 小便签现在是否开在桌面上：开着时以一块磨砂透明小窗浮在最上层
     var fx: Double? = nil     // 浮着的小窗左上角在屏幕上的位置（x, y）；还没放过就是 nil
     var fy: Double? = nil
+    var fw: Double? = nil     // 小便签被拖成的宽、高；没拖过就是 nil（宽 240，高度跟着字数变）
+    var fh: Double? = nil
 
     // 两块字都是空的
     var isBlank: Bool { (text + sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -39,6 +41,8 @@ extension Note {
         small = try c.decodeIfPresent(Bool.self, forKey: .small) ?? floating   // 旧数据里开在桌面上的，就当作小便签
         fx = try c.decodeIfPresent(Double.self, forKey: .fx)
         fy = try c.decodeIfPresent(Double.self, forKey: .fy)
+        fw = try c.decodeIfPresent(Double.self, forKey: .fw)
+        fh = try c.decodeIfPresent(Double.self, forKey: .fh)
     }
 }
 
@@ -196,6 +200,14 @@ final class Store: ObservableObject {
             notes[i].fx = x
             notes[i].fy = y
         }
+    }
+
+    // 记下小便签被拖成的大小和左上角的位置
+    func setFloatFrame(_ id: UUID, w: Double?, h: Double?, x: Double, y: Double) {
+        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        var n = notes[i]
+        n.fw = w; n.fh = h; n.fx = x; n.fy = y
+        if n != notes[i] { notes[i] = n }
     }
 
     func binding(_ id: UUID) -> Binding<Note> {

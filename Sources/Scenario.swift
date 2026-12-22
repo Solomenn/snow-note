@@ -152,7 +152,29 @@ extension AppDelegate {
                     let a = self.mainSpot("tile.\(id)"), f = self.onMain { self.mainWindow!.frame }
                     self.drag(NSPoint(x: a.minX + 40, y: a.maxY - 14), NSPoint(x: f.maxX - 60, y: f.minY + 40), slow: true)
                 }),
-                ("27 点积雪图标、点小窗加号，打字，0.1 秒后就退出", {
+                ("27 点积雪图标，拖雪景玻璃右下角：左 60、下 90", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    let p = self.glassEdge(right: true, bottom: true); self.drag(p, NSPoint(x: p.x - 60, y: p.y - 90))
+                }),
+                ("28 拖雪景玻璃左边：往左 100", { let p = self.glassEdge(left: true); self.drag(p, NSPoint(x: p.x - 100, y: p.y)) }),
+                ("29 在拖大的玻璃上打字", { self.click(self.snowPoint); usleep(400_000); self.type("拖大以后写的") }),
+                ("30 拖小便签「丁」右下角：右 80、下 70", {
+                    guard let w = self.smallWindow(text: "丁") else { return }
+                    let p = self.onMain { NSPoint(x: w.panel.frame.maxX - 15, y: w.panel.frame.minY + 15) }
+                    self.drag(p, NSPoint(x: p.x + 80, y: p.y - 70))
+                }),
+                ("31 拖小便签「丁」左边：往右 60；再点进去打字", {
+                    guard let w = self.smallWindow(text: "丁") else { return }
+                    let p = self.onMain { NSPoint(x: w.panel.frame.minX + 13, y: w.panel.frame.midY) }
+                    self.drag(p, NSPoint(x: p.x + 60, y: p.y)); usleep(400_000)
+                    self.click(self.smallText(w)); usleep(400_000); self.type("戊")
+                }),
+                ("32 把小便签「丁」的下边一直往上推", {
+                    guard let w = self.smallWindow(text: "丁") else { return }
+                    let p = self.onMain { NSPoint(x: w.panel.frame.midX, y: w.panel.frame.minY + 13) }
+                    self.drag(p, NSPoint(x: p.x, y: p.y + 60))
+                }),
+                ("33 点积雪图标、点小窗加号，打字，0.1 秒后就退出", {
                     self.click(self.menuIcon); usleep(900_000)
                     self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
                     self.type("最后一句"); usleep(100_000)
@@ -196,7 +218,7 @@ extension AppDelegate {
         p.arguments = ["-x", file]
         try? p.run(); p.waitUntilExit()
         var lines = ["== \(name)"]
-        lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY))")
+        lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
         lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         for n in store.notes {
@@ -220,12 +242,19 @@ extension AppDelegate {
     var menuIcon: NSPoint { onMain { let f = item.button!.window!.frame; return NSPoint(x: f.midX, y: f.midY) } }
     private var cardTop: CGFloat { onMain { drop.panel.frame.maxY - 6 } }
     private var cardLeft: CGFloat { onMain { drop.panel.frame.minX + DropView.margin } }
-    var headerPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 60, y: cardTop - 25) }
+    var headerPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 60, y: cardTop - 25) }
     var headerDragPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - 20) }
-    var plusPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 92, y: cardTop - 25) }
-    var snowPlusPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 124, y: cardTop - 25) }
-    var pinPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 60, y: cardTop - 25) }
-    var gridPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 28, y: cardTop - 25) }
+    var plusPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 92, y: cardTop - 25) }
+    var snowPlusPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 124, y: cardTop - 25) }
+    // 雪景玻璃边上的一点（离边 4 点）；左右边取雪那一段的高度
+    func glassEdge(left: Bool = false, right: Bool = false, bottom: Bool = false) -> NSPoint {
+        onMain {
+            let c = drop.cardInWindow.offsetBy(dx: drop.panel.frame.minX, dy: drop.panel.frame.minY)
+            return NSPoint(x: left ? c.minX + 4 : right ? c.maxX - 6 : c.midX, y: bottom ? c.minY + 6 : c.minY + 40)
+        }
+    }
+    var pinPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 60, y: cardTop - 25) }
+    var gridPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 28, y: cardTop - 25) }
     var glassPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - 58) }
     var snowPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - onMain { drop.motion.cardHeight } + 40) }
 

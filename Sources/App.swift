@@ -240,6 +240,8 @@ final class DropController {
     // 钉住时玻璃左上角在屏幕上的位置（存在 UserDefaults 里，下次打开还在那里）
     private var pinnedTopLeft: NSPoint?
     private var mouseMonitor: Any?
+    // 没钉住时，窗口左边离积雪图标中线多远；没拖过左右边就是 nil（玻璃正对着图标居中）
+    private var dropOffset: CGFloat? = (UserDefaults.standard.object(forKey: "glassOffset") as? Double).map { CGFloat($0) }
 
     init(store: Store, openMain: @escaping () -> Void, newFloat: @escaping () -> Void = {}) {
         self.store = store
@@ -295,21 +297,47 @@ final class DropController {
 
     // 没钉住：玻璃挂在积雪图标正下方。钉住：玻璃左上角留在钉住的位置。
     func relayout() {
-        let h = Self.measureCard(store, motion)
+        let h = motion.fixedHeight ?? Self.measureCard(store, motion)   // 高度拖过就用拖成的，不用量
         if abs(h - motion.cardHeight) > 0.5 { motion.cardHeight = h }
         host.layoutSubtreeIfNeeded()
-        let size = host.fittingSize
+        let size = NSSize(width: motion.width + DropView.margin * 2, height: h + 6 + DropView.margin * 2)
         if motion.pinned, let tl = pinnedTopLeft {
             panel.setFrame(NSRect(x: tl.x, y: tl.y - size.height, width: size.width, height: size.height), display: true)
             return
         }
-        var x = anchor.midX - size.width / 2
+        var x = anchor.midX + (dropOffset ?? -size.width / 2)
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(anchor.origin) }) ?? NSScreen.main {
             let f = screen.frame
             x = min(max(x, f.minX + 4), f.maxX - size.width - 4)
         }
         panel.setFrame(NSRect(x: x, y: anchor.minY - size.height, width: size.width, height: size.height),
                        display: true)
+    }
+
+    // 玻璃在窗口里的外框（窗口左下角为原点）
+    var cardInWindow: NSRect {
+        NSRect(x: DropView.margin, y: DropView.margin * 2, width: motion.width, height: panel.frame.height - 6 - DropView.margin * 2)
+    }
+
+    // 拖边：拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
+    private func resize(_ edge: ResizeEdge) {
+        let w0 = motion.width, h0 = motion.cardHeight, f0 = panel.frame
+        let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? f0
+        // 没钉住时不让它拖出屏幕（留 4 点）
+        let maxW = motion.pinned ? 900 : w0 + (edge.left ? f0.minX - screen.minX - 4 : screen.maxX - 4 - f0.maxX)
+        let maxH = max(CardView.minHeight, f0.maxY - screen.minY - 6)
+        panel.trackResize { dx, dy in
+            if edge.left || edge.right {
+                let w = min(max(w0 + (edge.left ? -dx : dx), CardView.minWidth), max(maxW, CardView.minWidth))
+                self.motion.width = w.rounded()
+                let x = edge.left ? f0.maxX - self.motion.width - DropView.margin * 2 : f0.minX
+                if self.motion.pinned { self.pinnedTopLeft = NSPoint(x: x, y: f0.maxY) } else { self.dropOffset = x - self.anchor.midX }
+            }
+            if edge.bottom { self.motion.fixedHeight = min(max(h0 - dy, CardView.minHeight), maxH).rounded() }
+            self.relayout()
+        }
+        motion.saveSize()
+        if motion.pinned { savePosition() } else if let o = dropOffset { UserDefaults.standard.set(Double(o), forKey: "glassOffset") }
     }
 
     func show(below rect: NSRect, focusTitle: Bool = false) {
@@ -333,10 +361,11 @@ final class DropController {
             mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] e in
                 guard let self, e.window === self.panel else { return e }
                 let p = e.locationInWindow
+                if let edge = ResizeEdge.at(p, card: self.cardInWindow) { self.resize(edge); return nil }
                 let cardTop = self.panel.frame.height - 6
                 let left = DropView.margin
                 let inHeader = p.y <= cardTop && p.y >= cardTop - 44
-                    && p.x >= left && p.x <= left + CardView.width - CardView.buttonsWidth   // 右边那几个按钮不算
+                    && p.x >= left && p.x <= left + self.motion.width - CardView.buttonsWidth   // 右边那几个按钮不算
                 guard inHeader else { return e }
                 // 自己跟着鼠标挪玻璃（系统的 performDrag 不等松手就返回，没法知道最后往哪推了）
                 let wasPinned = self.motion.pinned
@@ -378,7 +407,7 @@ final class DropController {
 
     // 演示用：把鼠标移到玻璃顶上那一条（三个按钮所在的地方）
     func hoverHeaderForDemo() {
-        let x = panel.frame.minX + DropView.margin + CardView.width - 60
+        let x = panel.frame.minX + DropView.margin + motion.width - 60
         let y = panel.frame.maxY - 6 - 25
         let screenH = NSScreen.screens.first?.frame.height ?? 0
         CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: x, y: screenH - y),
@@ -390,7 +419,7 @@ final class DropController {
         let left = panel.frame.minX + DropView.margin
         let top = panel.frame.maxY - 6
         // + 是右上角三个按钮里最左边那个：右边距 16，按钮 24 宽、间隔 8
-        let x = left + CardView.width - 16 - 24 * 3 - 8 * 2 + 12
+        let x = left + motion.width - 16 - 24 * 3 - 8 * 2 + 12
         let y = top - 13 - 12
         // 系统鼠标事件的坐标原点在主屏幕左上角，y 向下
         let screenH = NSScreen.screens.first?.frame.height ?? 0

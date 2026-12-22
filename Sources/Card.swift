@@ -12,6 +12,14 @@ final class DropMotion: ObservableObject {
     @Published var editing = false
     @Published var focusTick = 0
     @Published var pinned = UserDefaults.standard.bool(forKey: "pinned")
+    // 玻璃的宽，和被拖成的高；高没拖过就是 nil（跟着字数变）。存在 UserDefaults 里
+    @Published var width: CGFloat = (UserDefaults.standard.object(forKey: "glassW") as? Double).map { CGFloat($0) } ?? CardView.width
+    @Published var fixedHeight: CGFloat? = (UserDefaults.standard.object(forKey: "glassH") as? Double).map { CGFloat($0) }
+
+    func saveSize() {
+        UserDefaults.standard.set(Double(width), forKey: "glassW")
+        if let h = fixedHeight { UserDefaults.standard.set(Double(h), forKey: "glassH") }
+    }
 }
 
 // 从菜单栏下面落下来的那块玻璃，外面包一层裁切区，让它看起来是从菜单栏后面滑出来的。
@@ -35,7 +43,7 @@ struct DropView: View {
                 .gesture(dragGesture)
                 .padding(.top, 6)
         }
-        .frame(width: CardView.width + Self.margin * 2,
+        .frame(width: motion.width + Self.margin * 2,
                height: motion.cardHeight + 6 + Self.margin * 2,
                alignment: .top)
         .clipped()
@@ -85,7 +93,9 @@ struct CardView: View {
     @State private var headerHover = false
     @FocusState private var focus: CardField?
 
-    static let width: CGFloat = 300
+    static let width: CGFloat = 300        // 没拖过时的宽
+    static let minWidth: CGFloat = 200     // 最窄：放得下四个按钮，左边还留一截能按住拖动
+    static let minHeight: CGFloat = 150    // 最矮：玻璃一行字、雪上一行字
     // 右上角四个按钮（雪花加号、小窗加号、📌、四方格）连同右边距一共占的宽度：右边距 16 + 4 个 24 宽的按钮 + 3 个 8 的间隔 = 136，再多留 12。
     // 最上面那一条里，这块宽度以内是按钮，不算"按住拖动玻璃"的地方
     static let buttonsWidth: CGFloat = 148
@@ -125,7 +135,7 @@ struct CardView: View {
 
             // 玻璃上的字
             FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(0.88),
-                     lineHeight: 19, charsPerLine: 19, minLines: 1, maxLines: 10)
+                     lineHeight: 19, charsPerLine: max(1, Int((motion.width - 32) / 14)), minLines: 1, maxLines: skyMaxLines)
                 .focused($focus, equals: .sky)
                 .padding(.horizontal, 11)
                 .padding(.top, 10)
@@ -135,7 +145,8 @@ struct CardView: View {
 
             // 雪上的字
             FreeText(text: $snowText, font: Fonts.round(17, .medium), color: Palette.snowInk,
-                     lineHeight: 23, charsPerLine: 15, minLines: 2, maxLines: 12)
+                     lineHeight: 23, charsPerLine: max(1, Int((motion.width - 36) / 17)), minLines: 2, maxLines: 12,
+                     fill: motion.fixedHeight != nil)
                 .focused($focus, equals: .snow)
                 .padding(.horizontal, 13)
                 .padding(.top, 18)
@@ -145,8 +156,9 @@ struct CardView: View {
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .snow }
         }
-        .frame(width: Self.width)
+        .frame(width: motion.width, height: motion.fixedHeight, alignment: .top)
         .background(background)
+        .overlay(ResizeCursors())
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
@@ -203,6 +215,12 @@ struct CardView: View {
         }
     }
 
+    // 玻璃上的字最多显示几行：高度拖过以后，给雪至少留一行字的地方，剩下的才给玻璃；多出来的在框里滚动
+    private var skyMaxLines: Int {
+        guard let h = motion.fixedHeight else { return 10 }
+        return min(10, max(1, Int((h - 126) / 19)))
+    }
+
     private var background: some View {
         ZStack {
             if glass { VisualEffect() }
@@ -230,6 +248,7 @@ struct FreeText: View {
     let charsPerLine: Int
     let minLines: Int
     let maxLines: Int
+    var fill = false   // true：不按字数算高度，占满剩下的地方（便签的高度被拖过以后）
 
     var body: some View {
         TextEditor(text: $text)
@@ -238,7 +257,8 @@ struct FreeText: View {
             .tint(color)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.never)
-            .frame(height: height)
+            .frame(height: fill ? nil : height)
+            .frame(maxHeight: fill ? .infinity : nil)
     }
 
     private var height: CGFloat {
