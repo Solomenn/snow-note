@@ -21,9 +21,6 @@ struct MainView: View {
                 Text("便签")
                     .font(Fonts.round(26))
                     .foregroundColor(.white.opacity(0.92))
-                Text("\(store.notes.count)")
-                    .font(Fonts.mono(12))
-                    .foregroundColor(.white.opacity(0.45))
                 Spacer()
                 Button { withAnimation(.easeOut(duration: 0.2)) { _ = store.add() } } label: {
                     Image(systemName: "plus")
@@ -33,7 +30,6 @@ struct MainView: View {
                         .background(Circle().fill(Palette.snowTop))
                 }
                 .buttonStyle(.plain)
-                .help("新便签")
             }
             .padding(.horizontal, 32)
             .padding(.top, 40)
@@ -80,7 +76,8 @@ struct MainView: View {
     }
 }
 
-// 主页上的一张便签：和菜单栏落下来的那块玻璃一样——上面一条是编号和按钮，下面一片雪，字写在雪上。
+// 主页上的一张便签：和菜单栏落下来的那块玻璃一样——最上面一行右边是按钮（这一行按住可以拖动排序）；
+// 下面两块各自独立的自由文本：玻璃上一块（白字），雪上一块（深灰字）。
 // 右上角两个按钮：把这张挂到菜单栏（挂上去的那张按钮是亮的）、删除。
 struct NoteTile: View {
     @Binding var note: Note
@@ -88,16 +85,14 @@ struct NoteTile: View {
     let setCurrent: () -> Void
     let delete: () -> Void
     @State private var hover = false
-    @State private var draft = ""
+    @State private var snowDraft = ""
+    @State private var skyDraft = ""
     @State private var pending: DispatchWorkItem?
-    @FocusState private var focused: Bool
+    @FocusState private var focus: CardField?
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text(String(format: "No.%04d", note.seq))
-                    .font(Fonts.mono(9))
-                    .foregroundColor(.white.opacity(0.45))
                 Spacer()
                 Button(action: setCurrent) {
                     Image(systemName: "menubar.rectangle")
@@ -106,7 +101,6 @@ struct NoteTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(isCurrent || hover ? 1 : 0)
-                .help(isCurrent ? "已挂在菜单栏上" : "挂到菜单栏")
 
                 Button(action: delete) {
                     Image(systemName: "trash")
@@ -115,45 +109,24 @@ struct NoteTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(hover ? 1 : 0)
-                .help("删除")
             }
             .padding(.horizontal, 14)
             .padding(.top, 12)
-            .padding(.bottom, 16)
 
-            // 雪：字写在这里。打字只改这张便签自己的 draft，停手 0.3 秒后才写回便签
-            ZStack(alignment: .topLeading) {
-                if draft.isEmpty {
-                    Text("写点什么")
-                        .font(Fonts.round(14, .medium))
-                        .foregroundColor(Palette.snowInk.opacity(0.4))
-                        .padding(.leading, 5)
-                        .allowsHitTesting(false)
-                }
-                TextEditor(text: $draft)
-                    .font(Fonts.round(14, .medium))
-                    .foregroundColor(Palette.snowInk)
-                    .tint(Palette.snowInk)
-                    .scrollContentBackground(.hidden)
-                    .scrollIndicators(.never)
-                    .focused($focused)
-                    .frame(height: 120)
-                    .onAppear { draft = note.text }
-                    .onChange(of: draft) { _, v in
-                        pending?.cancel()
-                        let w = DispatchWorkItem { if note.text != v { note.text = v } }
-                        pending = w
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
-                    }
-                    .onChange(of: note.text) { _, v in
-                        // 在菜单栏的玻璃里改了这张，而这里没在打字时，把新字拿过来
-                        if !focused && v != draft { draft = v }
-                    }
-            }
-            .padding(.horizontal, 9)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            .background(SnowLedge(seed: Double(note.seq)))
+            // 玻璃上的字
+            editor($skyDraft, font: .system(size: 13), color: .white.opacity(0.88), height: 56)
+                .focused($focus, equals: .sky)
+                .padding(.horizontal, 9)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+
+            // 雪上的字
+            editor($snowDraft, font: Fonts.round(14, .medium), color: Palette.snowInk, height: 96)
+                .focused($focus, equals: .snow)
+                .padding(.horizontal, 9)
+                .padding(.top, 14)
+                .padding(.bottom, 10)
+                .background(SnowLedge(seed: Double(note.seq)))
         }
         .background(Color.white.opacity(hover ? 0.09 : 0.06))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -161,6 +134,42 @@ struct NoteTile: View {
             .stroke(Color.white.opacity(isCurrent ? 0.35 : 0.1), lineWidth: isCurrent ? 1 : 0.5))
         .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .onAppear { snowDraft = note.text; skyDraft = note.sky }
+        // 打字只改这张便签自己的草稿，停手 0.3 秒后才写回便签
+        .onChange(of: snowDraft) { _, _ in commitSoon() }
+        .onChange(of: skyDraft) { _, _ in commitSoon() }
+        // 在菜单栏的玻璃里改了这张，而这里没在打字时，把新字拿过来
+        .onChange(of: note) { _, n in
+            if focus == nil {
+                if n.text != snowDraft { snowDraft = n.text }
+                if n.sky != skyDraft { skyDraft = n.sky }
+            }
+        }
+    }
+
+    private func editor(_ text: Binding<String>, font: Font, color: Color, height: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: text)
+                .font(font)
+                .foregroundColor(color)
+                .tint(color)
+                .scrollContentBackground(.hidden)
+                .scrollIndicators(.never)
+                .frame(height: height)
+        }
+    }
+
+    private func commitSoon() {
+        pending?.cancel()
+        let s = snowDraft, k = skyDraft
+        let w = DispatchWorkItem {
+            if note.text != s || note.sky != k {
+                note.text = s
+                note.sky = k
+            }
+        }
+        pending = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
     }
 }
 

@@ -59,7 +59,13 @@ struct DropView: View {
     }
 }
 
-// 玻璃本身：顶上一行是日期、编号、图钉、主页；下面一整片雪就是一张纸，想写什么就写什么，Enter 换行。
+// 玻璃本身：最上面一行右边是图钉、主页两个图标（这一行左边空着，按住它可以拖动玻璃）；下面两块各自独立的自由文本——
+// 玻璃上一块（白字），雪上一块（深灰字，主要写当前要做的事）。两块都可以随便写、Enter 换行，互不影响。
+enum CardField: Hashable {
+    case sky
+    case snow
+}
+
 struct CardView: View {
     @ObservedObject var store: Store
     @ObservedObject var motion: DropMotion
@@ -69,10 +75,11 @@ struct CardView: View {
     var time: Double? = nil
     var paused = false
 
-    @State private var text: String
+    @State private var snowText: String
+    @State private var skyText: String
     @State private var noteID: UUID?
     @State private var pending: DispatchWorkItem?
-    @FocusState private var focused: Bool
+    @FocusState private var focus: CardField?
 
     static let width: CGFloat = 300
 
@@ -85,7 +92,8 @@ struct CardView: View {
         self.glass = glass
         self.time = time
         self.paused = paused
-        _text = State(initialValue: store.current?.text ?? "")
+        _snowText = State(initialValue: store.current?.text ?? "")
+        _skyText = State(initialValue: store.current?.sky ?? "")
         _noteID = State(initialValue: store.current?.id)
     }
 
@@ -93,46 +101,34 @@ struct CardView: View {
         let note = store.current
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(Self.dateText(Date()) + " · " + (note.map { String(format: "No.%04d", $0.seq) } ?? "No.----"))
-                    .font(Fonts.mono(9.5))
-                    .foregroundColor(.white.opacity(0.5))
-                    .lineLimit(1)
-                    .fixedSize()
                 Spacer()
                 GlassIcon(name: motion.pinned ? "pin.fill" : "pin", action: onTogglePin)
-                    .help(motion.pinned ? "取消固定" : "固定在桌面上，一直浮在最上面")
                 GlassIcon(name: "square.grid.2x2", action: onOpenMain)
-                    .help("便签主页")
             }
             .padding(.horizontal, 16)
             .padding(.top, 13)
-            .padding(.bottom, 18)
 
-            // 雪：一整片都是写字的地方
-            ZStack(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text("写点什么")
-                        .font(Fonts.round(17, .medium))
-                        .foregroundColor(Palette.snowInk.opacity(0.4))
-                        .padding(.leading, 5)
-                        .allowsHitTesting(false)
-                }
-                TextEditor(text: $text)
-                    .font(Fonts.round(17, .medium))
-                    .foregroundColor(Palette.snowInk)
-                    .tint(Palette.snowInk)
-                    .scrollContentBackground(.hidden)
-                    .scrollIndicators(.never)
-                    .focused($focused)
-                    .frame(height: Self.textHeight(text))
-            }
-            .padding(.horizontal, 13)
-            .padding(.top, 18)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(SnowLedge(seed: Double(note?.seq ?? 3)))
-            .contentShape(Rectangle())
-            .onTapGesture { focused = true }
+            // 玻璃上的字
+            FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(0.88),
+                     lineHeight: 19, charsPerLine: 19, minLines: 1, maxLines: 10)
+                .focused($focus, equals: .sky)
+                .padding(.horizontal, 11)
+                .padding(.top, 10)
+                .padding(.bottom, 14)
+                .contentShape(Rectangle())
+                .onTapGesture { focus = .sky }
+
+            // 雪上的字
+            FreeText(text: $snowText, font: Fonts.round(17, .medium), color: Palette.snowInk,
+                     lineHeight: 23, charsPerLine: 15, minLines: 2, maxLines: 12)
+                .focused($focus, equals: .snow)
+                .padding(.horizontal, 13)
+                .padding(.top, 18)
+                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(SnowLedge(seed: Double(note?.seq ?? 3)))
+                .contentShape(Rectangle())
+                .onTapGesture { focus = .snow }
         }
         .frame(width: Self.width)
         .background(background)
@@ -140,25 +136,27 @@ struct CardView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .onChange(of: store.current) { _, n in reload(n) }
-        .onChange(of: text) { _, _ in commitSoon() }
-        .onChange(of: focused) { _, f in
-            motion.editing = f
-            if !f { commitNow() }
+        .onChange(of: snowText) { _, _ in commitSoon() }
+        .onChange(of: skyText) { _, _ in commitSoon() }
+        .onChange(of: focus) { _, f in
+            motion.editing = (f != nil)
+            if f == nil { commitNow() }
         }
-        .onChange(of: motion.editing) { _, now in if !now { focused = false } }
-        .onChange(of: motion.focusTick) { _, _ in focused = true }
+        .onChange(of: motion.editing) { _, now in if !now { focus = nil } }
+        .onChange(of: motion.focusTick) { _, _ in focus = .snow }
     }
 
-    // 便签在别处被改了（主页、换了当前便签）：没在打字时，把新内容拿过来。
+    // 便签在别处被改了（主页、换了挂在菜单栏的便签）：没在打字时，把新内容拿过来。
     private func reload(_ n: Note?) {
-        if let n, noteID == nil, focused {
-            noteID = n.id          // 刚在空雪面上写出一张新便签，就是它
+        if let n, noteID == nil, focus != nil {
+            noteID = n.id          // 刚在空玻璃上写出一张新便签，就是它
             return
         }
-        if n?.id != noteID || !focused {
+        if n?.id != noteID || focus == nil {
             noteID = n?.id
-            let t = n?.text ?? ""
-            if t != text { text = t }
+            let t = n?.text ?? "", k = n?.sky ?? ""
+            if t != snowText { snowText = t }
+            if k != skyText { skyText = k }
         }
     }
 
@@ -172,13 +170,10 @@ struct CardView: View {
 
     private func commitNow() {
         pending?.cancel()
-        if store.current?.text != text { store.setCurrentText(text) }
-    }
-
-    // 雪里编辑框的高度：按行数估算，17 号字一行约 15 个字会折行；最少 2 行，最多 12 行，再多就在框里滚动。
-    static func textHeight(_ s: String) -> CGFloat {
-        let lines = s.components(separatedBy: "\n").reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / 15))) }
-        return CGFloat(min(max(lines, 2), 12)) * 23 + 4
+        let n = store.current
+        if n?.text != snowText || n?.sky != skyText {
+            store.setCurrent(snow: snowText, sky: skyText)
+        }
     }
 
     private var background: some View {
@@ -195,6 +190,34 @@ struct CardView: View {
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "MM/dd EEE HH:mm"
         return f.string(from: d)
+    }
+}
+
+// 一块自由文本：多行编辑框。高度按行数估算：
+// 每行 lineHeight 点高，一行大约 charsPerLine 个字会折行；最少 minLines 行，最多 maxLines 行，再多就在框里滚动。
+struct FreeText: View {
+    @Binding var text: String
+    let font: Font
+    let color: Color
+    let lineHeight: CGFloat
+    let charsPerLine: Int
+    let minLines: Int
+    let maxLines: Int
+
+    var body: some View {
+        TextEditor(text: $text)
+            .font(font)
+            .foregroundColor(color)
+            .tint(color)
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.never)
+            .frame(height: height)
+    }
+
+    private var height: CGFloat {
+        let lines = text.components(separatedBy: "\n")
+            .reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / Double(charsPerLine)))) }
+        return CGFloat(min(max(lines, minLines), maxLines)) * lineHeight + 4
     }
 }
 

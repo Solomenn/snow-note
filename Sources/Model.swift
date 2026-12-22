@@ -1,17 +1,33 @@
 import Foundation
 import SwiftUI
 
-// 一张便签：就是一段字，想写什么写什么。第一行在主页上当作这张便签的名字显示。
+// 一张便签：两块各自独立的自由文本。
+// text 是写在雪上的字（主要写当前要做的事）；sky 是写在雪上方玻璃上的字。
 struct Note: Identifiable, Codable, Equatable {
     var id = UUID()
     var seq: Int
     var text: String
+    var sky: String = ""
     var color: Int = 0
     var done = false          // 旧版本留下的字段，现在不用；留着是为了能读旧的 notes.json
     var created = Date()
 
     var title: String {
         text.components(separatedBy: "\n").first ?? ""
+    }
+}
+
+// 读 notes.json：旧版本存的便签没有 sky 这一项，读的时候当作空。
+extension Note {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        seq = try c.decode(Int.self, forKey: .seq)
+        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
+        sky = try c.decodeIfPresent(String.self, forKey: .sky) ?? ""
+        color = try c.decodeIfPresent(Int.self, forKey: .color) ?? 0
+        done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        created = try c.decodeIfPresent(Date.self, forKey: .created) ?? Date()
     }
 }
 
@@ -45,7 +61,7 @@ final class Store: ObservableObject {
 
     private func loadDemo() {
         notes = [
-            Note(seq: 7, text: "写完这周的周报\n晚饭前发出去，记得把实验数字补上"),
+            Note(seq: 7, text: "写完这周的周报\n晚饭前发出去", sky: "实验数字在 results 文件夹\n图用上周那三张"),
             Note(seq: 6, text: "周五下午三点 组会"),
             Note(seq: 5, text: "买牛奶、鸡蛋、一把新伞"),
             Note(seq: 4, text: "想读的书\n一本讲排版的，一本讲概率的"),
@@ -84,11 +100,15 @@ final class Store: ObservableObject {
         if currentID == id { currentID = nil }
     }
 
-    func setCurrentText(_ s: String) {
+    // 改菜单栏玻璃上那张便签：snow 是雪上的字，sky 是玻璃上的字；传 nil 的那块不动。
+    // 还没有这张便签、又写了字时，新建一张并挂到菜单栏。
+    func setCurrent(snow: String? = nil, sky: String? = nil) {
         if let i = currentIndex {
-            notes[i].text = s
-        } else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            add(text: s, makeCurrent: true)
+            if let snow { notes[i].text = snow }
+            if let sky { notes[i].sky = sky }
+        } else if !((snow ?? "") + (sky ?? "")).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let id = add(text: snow ?? "", makeCurrent: true)
+            if let sky, let i = notes.firstIndex(where: { $0.id == id }) { notes[i].sky = sky }
         }
     }
 
