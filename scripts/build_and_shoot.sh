@@ -14,7 +14,7 @@ echo "reduceTransparency(after)=$(defaults read com.apple.universalaccess reduce
 
 # 把测试机的桌面换成同色调的假雪松背景，再启动应用、连拍三张真截屏：
 # 第 1 秒玻璃落下（后面是桌面），第 6 秒才打开主页
-osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$PWD/shots/wallpaper.png\"" || true
+osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$PWD/shots/stripes.png\"" || true
 sleep 1
 ./build/SnowNote.app/Contents/MacOS/SnowNote --demo &
 PID=$!

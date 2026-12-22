@@ -48,6 +48,22 @@ enum Snapshot {
         // 测试机的桌面图：一张同色调的假雪松背景，启动测试前设成桌面，好看到玻璃真正透出来的样子
         render(FakeWallpaper(time: 1), size: NSSize(width: 1440, height: 900),
                to: out.appendingPathComponent("wallpaper.png"))
+        // 检查玻璃透不透：深色底上画粗白斜条纹，透过来的条纹应当看得见、而且是糊的
+        let stripes = Canvas { g, size in
+            g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0x222622)))
+            var x: CGFloat = -size.height
+            while x < size.width {
+                var p = Path()
+                p.move(to: CGPoint(x: x, y: size.height))
+                p.addLine(to: CGPoint(x: x + 40, y: size.height))
+                p.addLine(to: CGPoint(x: x + 40 + size.height, y: 0))
+                p.addLine(to: CGPoint(x: x + size.height, y: 0))
+                p.closeSubpath()
+                g.fill(p, with: .color(.white))
+                x += 120
+            }
+        }
+        render(stripes, size: NSSize(width: 1440, height: 900), to: out.appendingPathComponent("stripes.png"))
 
         render(MainView(store: store, glass: false, time: 2).environment(\.colorScheme, .dark),
                size: NSSize(width: 880, height: 620),
