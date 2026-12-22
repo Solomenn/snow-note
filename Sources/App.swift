@@ -25,7 +25,7 @@ enum Main {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let store = Store()
+    let store = Store(demo: CommandLine.arguments.contains("--demo"))   // --demo：测试机上用示例便签
     var item: NSStatusItem!
     var drop: DropController!
     var mainWindow: NSWindow?
@@ -76,10 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if CommandLine.arguments.contains("--demo") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                self.showMain()
-                self.toggleDrop()
-            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggleDrop() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.showMain() }
         }
     }
 
