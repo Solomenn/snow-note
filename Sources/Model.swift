@@ -66,6 +66,11 @@ final class Store: ObservableObject {
            let s = try? JSONDecoder().decode(Saved.self, from: data) {
             // 旧版本第一次打开时自动塞进去的那张说明便签：删掉
             notes = s.notes.filter { !$0.text.hasPrefix("点一下菜单栏的积雪，看看现在该做什么") }
+            // 小便签只有一块字：旧版本里分成两块写的，合成一块（原来上面那块排在前面）
+            for i in notes.indices where notes[i].small && !notes[i].sky.isEmpty {
+                notes[i].text = notes[i].text.isEmpty ? notes[i].sky : notes[i].sky + "\n" + notes[i].text
+                notes[i].sky = ""
+            }
             currentID = notes.contains { $0.id == s.currentID } ? s.currentID : nil
         }
     }
@@ -73,7 +78,7 @@ final class Store: ObservableObject {
     private func loadDemo() {
         notes = [
             Note(seq: 7, text: "写完这周的周报\n晚饭前发出去", sky: "实验数字在 results 文件夹\n图用上周那三张"),
-            Note(seq: 6, text: "周五下午三点 组会", sky: "带上电脑和转接头", small: true, floating: true),
+            Note(seq: 6, text: "周五下午三点 组会\n带上电脑和转接头", small: true, floating: true),
             Note(seq: 5, text: "买牛奶、鸡蛋、一把新伞"),
             Note(seq: 4, text: "想读的书\n一本讲排版的，一本讲概率的"),
             Note(seq: 3, text: "给家里打个电话"),

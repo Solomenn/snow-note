@@ -3,7 +3,7 @@ import SwiftUI
 import Combine
 
 // 钉在桌面上的便签：每张 floating 为 true 的便签，各开一块浮在最上层的磨砂透明小窗。
-// 小窗里上面是玻璃上的字（小一点），下面是雪上的字（大一点），都能直接改，和主页、菜单栏同步。
+// 小窗里只有一块字、一种字体，能直接改，和主页同步。
 // 按住小窗最上面那一条可以拖到任何位置；在小窗上右键，就把它收回（floating 变成 false，小窗关掉）。
 final class FloatNotesManager {
     let store: Store
@@ -114,7 +114,6 @@ final class FloatNoteWindow {
 struct FloatNoteView: View {
     @ObservedObject var store: Store
     let id: UUID
-    @State private var sky: String
     @State private var snow: String
     @State private var pending: DispatchWorkItem?
     @FocusState private var focus: CardField?
@@ -126,18 +125,14 @@ struct FloatNoteView: View {
         self.store = store
         self.id = id
         let n = store.notes.first { $0.id == id }
-        _sky = State(initialValue: n?.sky ?? "")
         _snow = State(initialValue: n?.text ?? "")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Color.clear.frame(height: FloatNoteView.handle - 8)
-            FreeText(text: $sky, font: .system(size: 12.5), color: .white.opacity(0.75),
-                     lineHeight: 17, charsPerLine: 17, minLines: 1, maxLines: 8)
-                .focused($focus, equals: .sky)
-            FreeText(text: $snow, font: Fonts.round(15, .medium), color: .white.opacity(0.95),
-                     lineHeight: 21, charsPerLine: 14, minLines: 1, maxLines: 12)
+            FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
+                     lineHeight: 19, charsPerLine: 16, minLines: 1, maxLines: 14)
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)
@@ -164,24 +159,20 @@ struct FloatNoteView: View {
                 }
             }
         }
-        .onChange(of: sky) { _, _ in commitSoon() }
         .onChange(of: snow) { _, _ in commitSoon() }
         // 别处（主页、菜单栏）改了这张，而这里没在打字时，把新字拿过来
         .onChange(of: store.notes.first { $0.id == id }) { _, n in
             guard let n, focus == nil else { return }
             if n.text != snow { snow = n.text }
-            if n.sky != sky { sky = n.sky }
         }
     }
 
     private func commitSoon() {
         pending?.cancel()
-        let s = snow, k = sky, id = id, store = store
+        let s = snow, id = id, store = store
         let w = DispatchWorkItem {
-            if let i = store.notes.firstIndex(where: { $0.id == id }),
-               store.notes[i].text != s || store.notes[i].sky != k {
+            if let i = store.notes.firstIndex(where: { $0.id == id }), store.notes[i].text != s {
                 store.notes[i].text = s
-                store.notes[i].sky = k
             }
         }
         pending = w

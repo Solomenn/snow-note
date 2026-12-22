@@ -234,13 +234,12 @@ struct Reorder: ViewModifier {
 }
 
 // 主页上的一张小便签：和桌面上的小便签一个样子——整块磨砂透明，没有雪；
-// 上面小一点的是玻璃上的字，下面大一点的是另一块字，都能直接改。
+// 只有一块字、一种字体，能直接改。
 // 右上角两个图标：小窗（在桌面上打开 / 收回，开着时是亮的）、垃圾桶（删除）。
 struct SmallTile: View {
     @Binding var note: Note
     let delete: () -> Void
     @State private var hover = false
-    @State private var skyDraft = ""
     @State private var snowDraft = ""
     @State private var pending: DispatchWorkItem?
     @FocusState private var focus: CardField?
@@ -265,11 +264,8 @@ struct SmallTile: View {
                 .opacity(hover ? 1 : 0)
             }
             .padding(.horizontal, 4)
-            FreeText(text: $skyDraft, font: .system(size: 12.5), color: .white.opacity(0.75),
-                     lineHeight: 17, charsPerLine: 19, minLines: 1, maxLines: 6)
-                .focused($focus, equals: .sky)
-            FreeText(text: $snowDraft, font: Fonts.round(15, .medium), color: .white.opacity(0.95),
-                     lineHeight: 21, charsPerLine: 15, minLines: 1, maxLines: 8)
+            FreeText(text: $snowDraft, font: .system(size: 14), color: .white.opacity(0.92),
+                     lineHeight: 19, charsPerLine: 17, minLines: 1, maxLines: 10)
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)
@@ -287,25 +283,18 @@ struct SmallTile: View {
                                    startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
-        .onAppear { skyDraft = note.sky; snowDraft = note.text }
-        .onChange(of: skyDraft) { _, _ in commitSoon() }
+        .onAppear { snowDraft = note.text }
         .onChange(of: snowDraft) { _, _ in commitSoon() }
         .onChange(of: note) { _, n in
             guard focus == nil else { return }
             if n.text != snowDraft { snowDraft = n.text }
-            if n.sky != skyDraft { skyDraft = n.sky }
         }
     }
 
     private func commitSoon() {
         pending?.cancel()
-        let s = snowDraft, k = skyDraft
-        let w = DispatchWorkItem {
-            if note.text != s || note.sky != k {
-                note.text = s
-                note.sky = k
-            }
-        }
+        let s = snowDraft
+        let w = DispatchWorkItem { if note.text != s { note.text = s } }
         pending = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
     }
