@@ -341,8 +341,8 @@ final class DropController {
         if keyMonitor == nil {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
                 guard let self else { return e }
-                if e.keyCode == 53 {   // Esc：光标在雪里时先结束编辑；没钉住时再按一次把玻璃收回去
-                    if self.motion.editing { self.motion.editing = false } else if !self.motion.pinned { self.retract() }
+                if e.keyCode == 53 {   // Esc：没钉住 → 直接把玻璃收回去（字已经存好）；钉住了 → 只把光标移出来
+                    if !self.motion.pinned { self.retract() } else { self.motion.editing = false; self.panel.makeFirstResponder(nil) }
                     return nil
                 }
                 return e

@@ -76,6 +76,9 @@ final class FloatNoteWindow {
             let x = f.midX - size.width / 2 + CGFloat(cascade) * 28
             let top = f.midY + 120 - CGFloat(cascade) * 28
             panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
+            // 第一次出现的位置也记下来：以后关掉再打开、或重开应用，都回到这里
+            let (s, i, x, y) = (store, id, Double(panel.frame.minX), Double(panel.frame.maxY))
+            DispatchQueue.main.async { s.setFloatPosition(i, x: x, y: y) }   // 等这个窗口登记好再改数据
         }
         panel.orderFrontRegardless()
         // 刚用 + 开出来的：切到前台、接管键盘（等雪景玻璃收完，0.35 秒后再接一次，免得被它抢回去）

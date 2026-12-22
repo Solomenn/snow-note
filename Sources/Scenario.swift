@@ -36,8 +36,8 @@ extension AppDelegate {
                     self.click(self.gridPoint)
                 }),
                 ("12 主页点 +，打字", { self.click(self.mainPlus); usleep(800_000); self.type("新的雪景便签") }),
-                ("13 主页第 2 张雪景便签：移上去，点雪花", {
-                    guard let id = self.snowID(1) else { return }
+                ("13 主页上没挂在玻璃上的那张雪景便签：移上去，点雪花", {
+                    guard let id = self.onMain({ self.store.notes.first { !$0.small && $0.id != self.store.currentID }?.id }) else { return }
                     self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
                     self.click(self.center(self.mainSpot("snowflake.\(id)")))
                 }),
