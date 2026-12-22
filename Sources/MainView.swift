@@ -102,9 +102,10 @@ struct NoteTile: View {
                 .buttonStyle(.plain)
                 .opacity(isCurrent || hover ? 1 : 0)
 
-                // 图钉：把这张钉到桌面上（浮成一块磨砂透明小窗）；钉着时是实心的，再点一次收回
+                // 小窗图标：把这张开成桌面上的小便签（浮成一块磨砂透明小窗）；开着时图标是亮的，再点一次收回。
+                // 和雪景玻璃上的 + 是同一类图标；📌 只用在雪景玻璃上，表示把玻璃自己固定住
                 Button { note.floating.toggle() } label: {
-                    Image(systemName: note.floating ? "pin.fill" : "pin")
+                    Image(systemName: note.floating ? "macwindow" : "macwindow.badge.plus")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.white.opacity(note.floating ? 0.95 : 0.5))
                 }
