@@ -109,7 +109,7 @@ struct CardView: View {
             .padding(.top, 13)
 
             // 玻璃上的字
-            FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(0.88),
+            FreeText(text: $skyText, font: .system(size: 13.5), color: .white.opacity(0.9), glassShadow: true,
                      lineHeight: 19, charsPerLine: 19, minLines: 1, maxLines: 10)
                 .focused($focus, equals: .sky)
                 .padding(.horizontal, 11)
@@ -119,7 +119,7 @@ struct CardView: View {
                 .onTapGesture { focus = .sky }
 
             // 雪上的字
-            FreeText(text: $snowText, font: Fonts.round(17, .medium), color: Palette.snowInk,
+            FreeText(text: $snowText, font: .system(size: 16), color: Palette.snowWrite, onSnow: true,
                      lineHeight: 23, charsPerLine: 15, minLines: 2, maxLines: 12)
                 .focused($focus, equals: .snow)
                 .padding(.horizontal, 13)
@@ -209,6 +209,8 @@ struct FreeText: View {
     @Binding var text: String
     let font: Font
     let color: Color
+    var glassShadow = false   // 玻璃上的白字：加一点阴影托住，亮背景前也看得清
+    var onSnow = false        // 雪上的字：和雪的纹理叠在一起（正片叠底），像写在雪面上
     let lineHeight: CGFloat
     let charsPerLine: Int
     let minLines: Int
@@ -222,6 +224,8 @@ struct FreeText: View {
             .scrollContentBackground(.hidden)
             .scrollIndicators(.never)
             .frame(height: height)
+            .shadow(color: .black.opacity(glassShadow ? 0.35 : 0), radius: 1.5, y: 0.5)
+            .blendMode(onSnow ? .multiply : .normal)
     }
 
     private var height: CGFloat {

@@ -105,7 +105,7 @@ struct SnowLedgeShape: Shape {
     }
 }
 
-// 一道积雪：直接用参考照片底部那道真雪（Resources/snow.png，1000×150 像素，雪沿以上已经抠成透明）。
+// 一道积雪：直接用参考照片底部那道真雪（Resources/snow.png，1000×150 像素，雪沿以上已经抠成透明，雪沿虚化过）。
 // 照片按雪区的高度（或宽度）铺满；横向从 seed 决定的位置截一段，所以每张便签的雪纹不一样。
 // 找不到这张图时，退回一层灰白渐变。
 struct SnowLedge: View {
@@ -127,6 +127,13 @@ struct SnowLedge: View {
             }
         }
         .clipped()
+        // 雪沿正上方一层很淡的微光：雪把光反到玻璃上，雪和玻璃之间是过渡而不是一刀切
+        .background(alignment: .top) {
+            LinearGradient(colors: [.clear, Color.white.opacity(0.09)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 36)
+                .offset(y: -30)
+                .allowsHitTesting(false)
+        }
     }
 }
 

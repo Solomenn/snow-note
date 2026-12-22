@@ -129,6 +129,7 @@ enum Palette {
     static let snowBottom = Color(hex: 0xC9CAC4)
     static let snowDim = Color(hex: 0xB4B6AF)   // 按进雪里的字（凹槽底部）的颜色，只比雪面暗一点
     static let snowInk = Color(hex: 0x6E726B)   // 正在雪上改字时的颜色
+    static let snowWrite = Color(hex: 0x4F544D) // 写在雪上的字（和雪的纹理正片叠底）
 }
 
 extension Color {

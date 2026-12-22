@@ -114,15 +114,17 @@ struct NoteTile: View {
             .padding(.top, 12)
 
             // 玻璃上的字
-            editor($skyDraft, font: .system(size: 13), color: .white.opacity(0.88), height: 56)
+            editor($skyDraft, font: .system(size: 12.5), color: .white.opacity(0.9), height: 56)
                 .focused($focus, equals: .sky)
+                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.5)
                 .padding(.horizontal, 9)
                 .padding(.top, 8)
                 .padding(.bottom, 12)
 
             // 雪上的字
-            editor($snowDraft, font: Fonts.round(14, .medium), color: Palette.snowInk, height: 96)
+            editor($snowDraft, font: .system(size: 14), color: Palette.snowWrite, height: 96)
                 .focused($focus, equals: .snow)
+                .blendMode(.multiply)
                 .padding(.horizontal, 9)
                 .padding(.top, 22)
                 .padding(.bottom, 10)
