@@ -72,10 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if CommandLine.arguments.contains("--demo") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                self.showMain()
-                self.toggleDrop()
-            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggleDrop() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.showMain() }
         }
     }
 
