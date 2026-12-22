@@ -81,6 +81,7 @@ struct CardView: View {
     @State private var skyText: String
     @State private var noteID: UUID?
     @State private var pending: DispatchWorkItem?
+    @State private var dirty = false   // 这块玻璃上打了还没存的字
     @State private var headerHover = false
     @FocusState private var focus: CardField?
 
@@ -150,8 +151,8 @@ struct CardView: View {
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .onChange(of: store.current) { _, n in reload(n) }
         .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in commitNow() }
-        .onChange(of: snowText) { _, _ in commitSoon() }
-        .onChange(of: skyText) { _, _ in commitSoon() }
+        .onChange(of: snowText) { _, t in if t != store.current?.text { dirty = true; commitSoon() } }
+        .onChange(of: skyText) { _, t in if t != store.current?.sky { dirty = true; commitSoon() } }
         .onChange(of: focus) { _, f in
             motion.editing = (f != nil)
             if f == nil { commitNow() }
@@ -166,8 +167,10 @@ struct CardView: View {
             noteID = n.id          // 刚在空玻璃上写出一张新便签，就是它
             return
         }
-        if n?.id != noteID || focus == nil {
+        // 换了一张，或者这里没有还没存的字（光标停着但没在打）：把便签里的字拿过来
+        if n?.id != noteID || focus == nil || !dirty {
             noteID = n?.id
+            dirty = false
             let t = n?.text ?? "", k = n?.sky ?? ""
             if t != snowText { snowText = t }
             if k != skyText { skyText = k }
@@ -184,6 +187,8 @@ struct CardView: View {
 
     private func commitNow() {
         pending?.cancel()
+        guard dirty else { return }   // 这块玻璃上没打过新字：不写回去，免得把别处（主页）刚改的字盖掉
+        dirty = false
         let n = store.current
         if n?.text != snowText || n?.sky != skyText {
             store.setCurrent(snow: snowText, sky: skyText)

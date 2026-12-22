@@ -11,6 +11,9 @@ rm -rf shots
 echo "reduceTransparency(before)=$(defaults read com.apple.universalaccess reduceTransparency 2>&1)"
 defaults write com.apple.universalaccess reduceTransparency -bool false 2>&1 || true
 echo "reduceTransparency(after)=$(defaults read com.apple.universalaccess reduceTransparency 2>&1)"
+# 测试机：点桌面空白处不要把所有窗口推到屏幕边上（系统的“点按墙纸显示桌面”）
+defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false 2>&1 || true
+killall WindowManager 2>/dev/null || true
 
 # 把测试机的桌面换成同色调的假雪松背景，再启动应用、连拍三张真截屏：
 # 第 1 秒玻璃落下（后面是桌面），第 6 秒才打开主页
