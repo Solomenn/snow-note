@@ -37,6 +37,7 @@ struct MainView: View {
                         .background(Circle().fill(Palette.snowTop))
                 }
                 .buttonStyle(.plain)
+                .testSpot("main.plus")
             }
             .padding(.horizontal, 32)
             .padding(.top, 40)
@@ -126,6 +127,7 @@ struct NoteTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(isCurrent || hover ? 1 : 0.011)
+                .testSpot("snowflake.\(note.id)")
 
                 Button(action: delete) {
                     Image(systemName: "trash")
@@ -158,6 +160,7 @@ struct NoteTile: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .stroke(Color.white.opacity(isCurrent ? 0.35 : 0.1), lineWidth: isCurrent ? 1 : 0.5))
         .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+        .testSpot("tile.\(note.id)")
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onAppear {
             snowDraft = note.text
@@ -269,6 +272,7 @@ struct SmallTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(note.floating || hover ? 1 : 0.011)
+                .testSpot("window.\(note.id)")
                 Button(action: delete) {
                     Image(systemName: "trash")
                         .font(.system(size: 11, weight: .medium))
@@ -296,6 +300,7 @@ struct SmallTile: View {
             .stroke(LinearGradient(colors: [.white.opacity(note.floating ? 0.5 : 0.3), .white.opacity(0.06)],
                                    startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+        .testSpot("tile.\(note.id)")
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onAppear { snowDraft = note.text }
         .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in
