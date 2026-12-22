@@ -46,7 +46,7 @@ enum Snapshot {
         store.currentID = store.notes[0].id
 
         render(MainView(store: store, glass: false, time: 2).environment(\.colorScheme, .dark),
-               size: NSSize(width: 880, height: 620),
+               size: NSSize(width: 880, height: 900),
                to: out.appendingPathComponent("main.png"))
         exit(0)
     }
