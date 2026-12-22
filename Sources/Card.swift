@@ -13,6 +13,7 @@ final class DropMotion: ObservableObject {
     var focusedRowEmpty = false
     @Published var deleteTick = 0
     @Published var focusTick = 0
+    @Published var pinned = UserDefaults.standard.bool(forKey: "pinned")   // 钉在桌面上：不收回、浮在所有窗口上面、可拖到任意位置
 }
 
 // 从菜单栏下面落下来的那块玻璃，外面包一层裁切区，让它看起来是从菜单栏后面滑出来的。
@@ -21,6 +22,8 @@ struct DropView: View {
     @ObservedObject var motion: DropMotion
     var onRetract: () -> Void
     var onOpenMain: () -> Void
+    var onTogglePin: () -> Void = {}
+    var onMoveWindow: (_ ended: Bool) -> Void = { _ in }
     var glass = true
     var time: Double? = nil
     var covered: CGFloat? = nil
@@ -29,8 +32,8 @@ struct DropView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            CardView(store: store, motion: motion, onOpenMain: onOpenMain, glass: glass, time: time,
-                     paused: !motion.visible, covered: covered)
+            CardView(store: store, motion: motion, onOpenMain: onOpenMain, onTogglePin: onTogglePin,
+                     glass: glass, time: time, paused: !motion.visible, covered: covered)
                 .offset(y: -(1 - motion.pull) * (motion.cardHeight + 30) + motion.drag)
                 .gesture(dragGesture)
                 .padding(.top, 6)
@@ -44,11 +47,14 @@ struct DropView: View {
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: 3)
             .onChanged { v in
+                // 钉住时：拖动就是把整块玻璃挪到别处
+                if motion.pinned { onMoveWindow(false); return }
                 let dy = v.translation.height
                 // 往下拽：像积雪一样发沉，最多拽出 24 点；往上推：跟手
                 motion.drag = dy > 0 ? 24 * (1 - exp(-dy / 70)) : dy
             }
             .onEnded { v in
+                if motion.pinned { onMoveWindow(true); return }
                 if v.translation.height < -50 || v.predictedEndTranslation.height < -140 {
                     onRetract()
                 } else {
@@ -75,6 +81,7 @@ struct CardView: View {
     @ObservedObject var store: Store
     @ObservedObject var motion: DropMotion
     var onOpenMain: () -> Void
+    var onTogglePin: () -> Void
     var glass = true
     var time: Double? = nil
     var paused = false
@@ -88,11 +95,12 @@ struct CardView: View {
 
     static let width: CGFloat = 300
 
-    init(store: Store, motion: DropMotion, onOpenMain: @escaping () -> Void,
+    init(store: Store, motion: DropMotion, onOpenMain: @escaping () -> Void, onTogglePin: @escaping () -> Void = {},
          glass: Bool = true, time: Double? = nil, paused: Bool = false, covered: CGFloat? = nil) {
         self.store = store
         self.motion = motion
         self.onOpenMain = onOpenMain
+        self.onTogglePin = onTogglePin
         self.glass = glass
         self.time = time
         self.paused = paused
@@ -120,6 +128,8 @@ struct CardView: View {
                 .disabled(note == nil)
                 .opacity(note == nil ? 0.35 : 1)
                 .help(note?.done == true ? "让字重新露出来" : "完成：让雪盖住它")
+                GlassIcon(name: motion.pinned ? "pin.fill" : "pin", action: onTogglePin)
+                    .help(motion.pinned ? "取消固定" : "固定在桌面上，一直浮在最上面")
                 GlassIcon(name: "square.grid.2x2", action: onOpenMain)
                     .help("便签主页")
             }

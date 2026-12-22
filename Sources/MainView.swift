@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // 主页面：整扇窗是透出桌面的磨砂玻璃，雪在后面飘；便签一张张排开，每张底边一道积雪。
 // 当前那张的标题写在它的雪里；点笔迹按钮换一张。
@@ -12,6 +13,7 @@ struct MainView: View {
     @ObservedObject var visibility = WindowVisibility()
     var glass = true
     var time: Double? = nil
+    @State private var dragging: UUID?
     private let cols = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 22, alignment: .top)]
 
     var body: some View {
@@ -51,6 +53,13 @@ struct MainView: View {
                             },
                             delete: { withAnimation { store.delete(note.id) } }
                         )
+                        // 按住便签（编号那一行或空白边缘）拖到别的便签上，两张换位置
+                        .opacity(dragging == note.id ? 0.4 : 1)
+                        .onDrag {
+                            dragging = note.id
+                            return NSItemProvider(object: note.id.uuidString as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: ReorderDrop(target: note.id, store: store, dragging: $dragging))
                     }
                 }
                 .padding(.horizontal, 32)
@@ -58,6 +67,8 @@ struct MainView: View {
                 .padding(.bottom, 36)
             }
             .scrollContentBackground(.hidden)
+            // 拖到便签之外的空处松手：也算拖完
+            .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }
         }
         .background(
             ZStack {
@@ -153,5 +164,28 @@ struct NoteTile: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    }
+}
+
+// 拖动排序：拖着的便签经过哪一张，就挪到那一张的位置；松手时结束。
+struct ReorderDrop: DropDelegate {
+    let target: UUID
+    let store: Store
+    @Binding var dragging: UUID?
+
+    func dropEntered(info: DropInfo) {
+        guard let d = dragging, d != target,
+              let from = store.notes.firstIndex(where: { $0.id == d }),
+              let to = store.notes.firstIndex(where: { $0.id == target }) else { return }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            store.notes.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
     }
 }

@@ -60,6 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.toggleDrop(focusTitle: true)
         }
 
+        // 上次钉在桌面上的玻璃，打开应用时直接出现在原来的位置
+        if drop.motion.pinned {
+            DispatchQueue.main.async { self.toggleDrop() }
+        }
+
         // 第一次打开时，自动设成开机启动
         if !UserDefaults.standard.bool(forKey: "didSetupLogin") {
             UserDefaults.standard.set(true, forKey: "didSetupLogin")
@@ -202,10 +207,14 @@ final class DropController {
     let panel: KeyPanel
     var host: NSHostingView<AnyView>!
     private(set) var isShown = false
-    private var monitors: [Any] = []
+    private var clickMonitor: Any?
+    private var keyMonitor: Any?
     private var anchor: NSRect = .zero
     private var subs: [AnyCancellable] = []
     private var pendingLayout: DispatchWorkItem?
+    // 钉住时玻璃左上角在屏幕上的位置（存在 UserDefaults 里，下次打开还在那里）
+    private var pinnedTopLeft: NSPoint?
+    private var moveStart: (mouse: NSPoint, topLeft: NSPoint)?
 
     init(store: Store, openMain: @escaping () -> Void) {
         self.store = store
@@ -215,21 +224,27 @@ final class DropController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isMovable = false
         panel.hidesOnDeactivate = false
 
+        let d = UserDefaults.standard
+        if motion.pinned, d.object(forKey: "pinnedX") != nil {
+            pinnedTopLeft = NSPoint(x: d.double(forKey: "pinnedX"), y: d.double(forKey: "pinnedY"))
+        }
+        panel.level = motion.pinned ? .floating : .statusBar
+
         let root = DropView(store: store, motion: motion,
                             onRetract: { [weak self] in self?.retract() },
-                            onOpenMain: openMain)
+                            onOpenMain: openMain,
+                            onTogglePin: { [weak self] in self?.togglePin() },
+                            onMoveWindow: { [weak self] ended in self?.moveWindow(ended: ended) })
             .environment(\.colorScheme, .dark)
         host = NSHostingView(rootView: AnyView(root))
         panel.contentView = host
 
-        // 便签变了、编辑框行数变了、进出编辑时，重新量玻璃的高度；只在玻璃显示时量，连续变化只量最后一次
+        // 便签变了时重新量玻璃的高度；只在玻璃显示时量，连续变化只量最后一次
         subs.append(store.objectWillChange.sink { [weak self] _ in self?.scheduleRelayout() })
-
     }
 
     private func scheduleRelayout() {
@@ -246,11 +261,16 @@ final class DropController {
         return ceil(v.fittingSize.height)
     }
 
+    // 没钉住：玻璃挂在积雪图标正下方。钉住：玻璃左上角留在钉住的位置。
     func relayout() {
         let h = Self.measureCard(store, motion)
         if abs(h - motion.cardHeight) > 0.5 { motion.cardHeight = h }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
+        if motion.pinned, let tl = pinnedTopLeft {
+            panel.setFrame(NSRect(x: tl.x, y: tl.y - size.height, width: size.width, height: size.height), display: true)
+            return
+        }
         var x = anchor.midX - size.width / 2
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(anchor.origin) }) ?? NSScreen.main {
             let f = screen.frame
@@ -273,29 +293,43 @@ final class DropController {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) { self.motion.pull = 1 }
             if focusTitle { self.motion.focusTick += 1 }
         }
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+        if !motion.pinned { addClickMonitor() }
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
+                guard let self else { return e }
+                if e.keyCode == 53 {   // Esc：光标在标题或小项里时先结束编辑；没钉住时再按一次把玻璃收回去
+                    if self.motion.editing { self.motion.editing = false } else if !self.motion.pinned { self.retract() }
+                    return nil
+                }
+                if e.keyCode == 51 && self.motion.focusedRowEmpty {   // 在空的小项里按删除键：去掉这一条
+                    self.motion.deleteTick += 1
+                    return nil
+                }
+                return e
+            })
+        }
+    }
+
+    // 点到玻璃外面的地方就收回去（钉住时不加）
+    private func addClickMonitor() {
+        guard clickMonitor == nil else { return }
+        clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.retract()
-        }) { monitors.append(m) }
-        if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
-            guard let self else { return e }
-            if e.keyCode == 53 {   // Esc：光标在标题或小项里时先结束编辑，否则把玻璃收回去
-                if self.motion.editing { self.motion.editing = false } else { self.retract() }
-                return nil
-            }
-            if e.keyCode == 51 && self.motion.focusedRowEmpty {   // 在空的小项里按删除键：去掉这一条
-                self.motion.deleteTick += 1
-                return nil
-            }
-            return e
-        }) { monitors.append(m) }
+        }
+    }
+
+    private func removeClickMonitor() {
+        if let m = clickMonitor { NSEvent.removeMonitor(m) }
+        clickMonitor = nil
     }
 
     func retract() {
         guard isShown else { return }
         motion.editing = false
         isShown = false
-        monitors.forEach { NSEvent.removeMonitor($0) }
-        monitors.removeAll()
+        removeClickMonitor()
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        keyMonitor = nil
         withAnimation(.easeIn(duration: 0.26)) {
             motion.pull = 0
             motion.drag = 0
@@ -306,6 +340,44 @@ final class DropController {
                 self.motion.visible = false
             }
         }
+    }
+
+    // 图钉：钉住时记下玻璃现在的位置，浮到所有窗口上面，不再因为点别处而收回；取消时回到积雪图标下方。
+    func togglePin() {
+        motion.pinned.toggle()
+        let d = UserDefaults.standard
+        d.set(motion.pinned, forKey: "pinned")
+        if motion.pinned {
+            pinnedTopLeft = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+            savePosition()
+            panel.level = .floating
+            removeClickMonitor()
+        } else {
+            pinnedTopLeft = nil
+            panel.level = .statusBar
+            relayout()
+            if isShown { addClickMonitor() }
+        }
+    }
+
+    // 钉住时拖动玻璃：按住时记下鼠标和玻璃的位置，之后玻璃跟着鼠标走，松手时存下新位置。
+    func moveWindow(ended: Bool) {
+        let m = NSEvent.mouseLocation
+        if moveStart == nil { moveStart = (m, NSPoint(x: panel.frame.minX, y: panel.frame.maxY)) }
+        guard let start = moveStart else { return }
+        let tl = NSPoint(x: start.topLeft.x + m.x - start.mouse.x, y: start.topLeft.y + m.y - start.mouse.y)
+        pinnedTopLeft = tl
+        panel.setFrameTopLeftPoint(tl)
+        if ended {
+            moveStart = nil
+            savePosition()
+        }
+    }
+
+    private func savePosition() {
+        guard let tl = pinnedTopLeft else { return }
+        UserDefaults.standard.set(Double(tl.x), forKey: "pinnedX")
+        UserDefaults.standard.set(Double(tl.y), forKey: "pinnedY")
     }
 }
 
