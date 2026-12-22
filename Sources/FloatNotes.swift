@@ -8,7 +8,7 @@ import Combine
 // 右键是系统正常的菜单（拷贝、粘贴等），不做别的事。
 final class FloatNotesManager {
     let store: Store
-    private var windows: [UUID: FloatNoteWindow] = [:]
+    private(set) var windows: [UUID: FloatNoteWindow] = [:]
     private var sub: AnyCancellable?
     private var mouseMonitor: Any?
 

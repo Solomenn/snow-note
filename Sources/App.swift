@@ -75,6 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? SMAppService.mainApp.register()
         }
 
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--scenario"), i + 1 < args.count { runScenario(part: 1, dir: args[i + 1]) }
+        if let i = args.firstIndex(of: "--scenario2"), i + 1 < args.count { runScenario(part: 2, dir: args[i + 1]) }
+
         if CommandLine.arguments.contains("--demo") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggleDrop() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.drop.hoverHeaderForDemo() }  // 演示：鼠标移到玻璃顶上

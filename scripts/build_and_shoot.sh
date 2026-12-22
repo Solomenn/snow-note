@@ -24,4 +24,20 @@ sleep 0.4; screencapture -x shots/live_1.png || true
 sleep 4; screencapture -x shots/live_2.png || true
 kill -0 $PID || exit 3
 kill $PID
+sleep 1
+
+# 模拟用户：在干净的状态下（没有便签、没有设置）第一次打开，按顺序用一遍；退出后重新打开再看
+rm -rf "$HOME/Library/Application Support/SnowNote"
+defaults delete com.solomenn.snownote 2>/dev/null || true
+mkdir -p shots/scenario
+./build/SnowNote.app/Contents/MacOS/SnowNote --scenario "$PWD/shots/scenario" &
+PID=$!
+for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+kill $PID 2>/dev/null || true
+sleep 1
+./build/SnowNote.app/Contents/MacOS/SnowNote --scenario2 "$PWD/shots/scenario" &
+PID=$!
+for i in $(seq 1 30); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+kill $PID 2>/dev/null || true
+cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario/notes.json 2>/dev/null || true
 exit 0
