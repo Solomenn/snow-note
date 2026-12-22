@@ -125,7 +125,7 @@ struct NoteTile: View {
                         .foregroundColor(.white.opacity(isCurrent ? 0.95 : 0.5))
                 }
                 .buttonStyle(.plain)
-                .opacity(isCurrent || hover ? 1 : 0)
+                .opacity(isCurrent || hover ? 1 : 0.011)
 
                 Button(action: delete) {
                     Image(systemName: "trash")
@@ -133,7 +133,7 @@ struct NoteTile: View {
                         .foregroundColor(.white.opacity(0.5))
                 }
                 .buttonStyle(.plain)
-                .opacity(hover ? 1 : 0)
+                .opacity(hover ? 1 : 0.011)
             }
             .padding(.horizontal, 14)
             .padding(.top, 12)
@@ -168,6 +168,9 @@ struct NoteTile: View {
             }
         }
         // 打字只改这张便签自己的草稿，停手 0.3 秒后才写回便签
+        .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in
+            if let p = pending { p.perform(); p.cancel(); pending = nil }
+        }
         .onChange(of: snowDraft) { _, _ in commitSoon() }
         .onChange(of: skyDraft) { _, _ in commitSoon() }
         // 在菜单栏的玻璃里改了这张，而这里没在打字时，把新字拿过来
@@ -265,14 +268,14 @@ struct SmallTile: View {
                         .foregroundColor(.white.opacity(note.floating ? 0.95 : 0.5))
                 }
                 .buttonStyle(.plain)
-                .opacity(note.floating || hover ? 1 : 0)
+                .opacity(note.floating || hover ? 1 : 0.011)
                 Button(action: delete) {
                     Image(systemName: "trash")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.white.opacity(0.5))
                 }
                 .buttonStyle(.plain)
-                .opacity(hover ? 1 : 0)
+                .opacity(hover ? 1 : 0.011)
             }
             .padding(.horizontal, 4)
             FreeText(text: $snowDraft, font: .system(size: 14), color: .white.opacity(0.92),
@@ -295,6 +298,9 @@ struct SmallTile: View {
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onAppear { snowDraft = note.text }
+        .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in
+            if let p = pending { p.perform(); p.cancel(); pending = nil }
+        }
         .onChange(of: snowDraft) { _, _ in commitSoon() }
         .onChange(of: note) { _, n in
             guard focus == nil else { return }

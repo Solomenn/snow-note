@@ -34,6 +34,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let mainVisible = WindowVisibility()
     var sub: AnyCancellable?
 
+    // 退出前：让每个正在打字的地方把字写回便签，再马上存盘，刚打的字不会丢
+    func applicationWillTerminate(_ n: Notification) {
+        NotificationCenter.default.post(name: .snowFlush, object: nil)
+        store.saveNow()
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.mainMenu = Self.makeMainMenu()
 
@@ -308,6 +314,7 @@ final class DropController {
         motion.drag = 0
         motion.visible = true
         relayout()
+        NSApp.activate(ignoringOtherApps: true)   // 切到前台：鼠标悬停、键盘都只认这块玻璃
         panel.orderFrontRegardless()
         panel.makeKey()
         isShown = true
@@ -384,6 +391,8 @@ final class DropController {
     func retract() {
         guard isShown else { return }
         motion.editing = false
+        panel.makeFirstResponder(nil)   // 交出键盘：收回去以后，打的字不会再进这块看不见的玻璃
+        panel.resignKey()
         isShown = false
         removeClickMonitor()
         if let m = keyMonitor { NSEvent.removeMonitor(m) }

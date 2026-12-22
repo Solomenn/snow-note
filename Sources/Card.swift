@@ -115,7 +115,7 @@ struct CardView: View {
                 GlassIcon(name: motion.pinned ? "pin.fill" : "pin", action: onTogglePin)
                 GlassIcon(name: "square.grid.2x2", action: onOpenMain)
             }
-            .opacity(headerHover ? 1 : 0)
+            .opacity(headerHover ? 1 : 0.011)   // 藏着时几乎透明，但照样能点
             .padding(.horizontal, 16)
             .padding(.top, 13)
             .contentShape(Rectangle())
@@ -149,6 +149,7 @@ struct CardView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .onChange(of: store.current) { _, n in reload(n) }
+        .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in commitNow() }
         .onChange(of: snowText) { _, _ in commitSoon() }
         .onChange(of: skyText) { _, _ in commitSoon() }
         .onChange(of: focus) { _, f in

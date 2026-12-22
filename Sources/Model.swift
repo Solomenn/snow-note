@@ -99,6 +99,15 @@ final class Store: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
+    // 马上存盘（退出前用）：不等 0.4 秒
+    func saveNow() {
+        guard let url else { return }
+        pending?.cancel()
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted]
+        if let data = try? enc.encode(Saved(notes: notes, currentID: currentID)) { try? data.write(to: url, options: .atomic) }
+    }
+
     var currentIndex: Int? { notes.firstIndex { $0.id == currentID } }
     var current: Note? { currentIndex.map { notes[$0] } }
 
@@ -197,4 +206,9 @@ extension Color {
 enum Fonts {
     static func round(_ size: CGFloat, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: w, design: .rounded) }
     static func mono(_ size: CGFloat) -> Font { .system(size: size, weight: .regular, design: .monospaced) }
+}
+
+extension Notification.Name {
+    // 退出前发出：每个正在打字的地方立刻把还没写回的字写回便签
+    static let snowFlush = Notification.Name("SnowNoteFlush")
 }

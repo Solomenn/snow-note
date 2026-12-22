@@ -78,7 +78,15 @@ final class FloatNoteWindow {
             panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
         }
         panel.orderFrontRegardless()
-        if store.pendingFocus == id { panel.makeKey() }   // 刚用 + 开出来的：让它接收键盘，直接打字
+        // 刚用 + 开出来的：切到前台、接管键盘（等雪景玻璃收完，0.35 秒后再接一次，免得被它抢回去）
+        if store.pendingFocus == id {
+            NSApp.activate(ignoringOtherApps: true)
+            panel.makeKey()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                NSApp.activate(ignoringOtherApps: true)
+                self?.panel.makeKeyAndOrderFront(nil)
+            }
+        }
 
         // 拖到新位置后，记下左上角
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
@@ -135,7 +143,7 @@ struct FloatNoteView: View {
                         .background(Circle().fill(Color.white.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
-                .opacity(hover ? 1 : 0)
+                .opacity(hover ? 1 : 0.011)
             }
             .frame(height: FloatNoteView.handle)
             .padding(.top, 4)
@@ -168,6 +176,9 @@ struct FloatNoteView: View {
                     store.pendingFocus = nil
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in
+            if let p = pending { p.perform(); p.cancel(); pending = nil }
         }
         .onChange(of: snow) { _, _ in commitSoon() }
         // 别处（主页、菜单栏）改了这张，而这里没在打字时，把新字拿过来
