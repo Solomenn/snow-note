@@ -45,8 +45,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.showMain()
         })
         updateIcon(nudge: false)
+        // 便签每变一次都会到这里；只有"有没有没做完的当前事项"真的变了，才重画图标
         sub = store.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.updateIcon(nudge: false) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.isLit != self.shownLit { self.updateIcon(nudge: false) }
+            }
         }
 
         if CommandLine.arguments.contains("--demo") {
@@ -57,8 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    var isLit: Bool { store.current.map { !$0.done } ?? false }
+    var shownLit: Bool?
+
     func updateIcon(nudge: Bool) {
-        let lit = store.current.map { !$0.done } ?? false
+        let lit = isLit
+        shownLit = lit
         item.button?.image = Icon.make(lit: lit, nudge: nudge)
     }
 
@@ -183,7 +191,8 @@ final class DropController {
     private(set) var isShown = false
     private var monitors: [Any] = []
     private var anchor: NSRect = .zero
-    private var sub: AnyCancellable?
+    private var subs: [AnyCancellable] = []
+    private var pendingLayout: DispatchWorkItem?
 
     init(store: Store, openMain: @escaping () -> Void) {
         self.store = store
@@ -205,19 +214,29 @@ final class DropController {
         host = NSHostingView(rootView: AnyView(root))
         panel.contentView = host
 
-        sub = store.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.relayout() }
-        }
+        // 便签变了、编辑框行数变了、进出编辑时，重新量玻璃的高度；只在玻璃显示时量，连续变化只量最后一次
+        subs.append(store.objectWillChange.sink { [weak self] _ in self?.scheduleRelayout() })
+        subs.append(motion.$editing.removeDuplicates().sink { [weak self] _ in self?.scheduleRelayout() })
+        subs.append(motion.$draft.map { CardView.editorHeight($0) }.removeDuplicates()
+            .sink { [weak self] _ in self?.scheduleRelayout() })
     }
 
-    static func measureCard(_ store: Store) -> CGFloat {
-        let v = NSHostingView(rootView: CardView(store: store, onOpenMain: {}, glass: false, time: 0)
+    private func scheduleRelayout() {
+        guard isShown else { return }
+        pendingLayout?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.relayout() }
+        pendingLayout = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: w)
+    }
+
+    static func measureCard(_ store: Store, _ motion: DropMotion) -> CGFloat {
+        let v = NSHostingView(rootView: CardView(store: store, motion: motion, onOpenMain: {}, glass: false, time: 0)
             .environment(\.colorScheme, .dark))
         return ceil(v.fittingSize.height)
     }
 
     func relayout() {
-        let h = Self.measureCard(store)
+        let h = Self.measureCard(store, motion)
         if abs(h - motion.cardHeight) > 0.5 { motion.cardHeight = h }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
@@ -246,13 +265,17 @@ final class DropController {
             self?.retract()
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
-            if e.keyCode == 53 { self?.retract(); return nil }   // Esc
+            if e.keyCode == 53 {   // Esc：正在雪上写字时先结束编辑，否则把玻璃收回去
+                if self?.motion.editing == true { self?.motion.editing = false } else { self?.retract() }
+                return nil
+            }
             return e
         }) { monitors.append(m) }
     }
 
     func retract() {
         guard isShown else { return }
+        motion.editing = false
         isShown = false
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()

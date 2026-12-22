@@ -78,6 +78,9 @@ struct NoteTile: View {
     let setCurrent: () -> Void
     let delete: () -> Void
     @State private var hover = false
+    @State private var draft = ""
+    @State private var pending: DispatchWorkItem?
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -110,7 +113,8 @@ struct NoteTile: View {
                     .opacity(hover ? 1 : 0)
                 }
 
-                TextEditor(text: $note.text)
+                // 打字只改这张便签自己的 draft；停手 0.3 秒后才写回便签，整个主页不会每打一个字就重画一遍
+                TextEditor(text: $draft)
                     .font(.system(size: 13.5))
                     .foregroundColor(.white.opacity(0.88))
                     .tint(.white)
@@ -118,6 +122,18 @@ struct NoteTile: View {
                     .scrollIndicators(.never)
                     .frame(height: 128)
                     .opacity(note.done ? 0.45 : 1)
+                    .focused($focused)
+                    .onAppear { draft = note.text }
+                    .onChange(of: draft) { _, v in
+                        pending?.cancel()
+                        let w = DispatchWorkItem { if note.text != v { note.text = v } }
+                        pending = w
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+                    }
+                    .onChange(of: note.text) { _, v in
+                        // 别处改了这张便签（比如在雪上编辑了它），而这里没在打字时，把新字拿过来
+                        if !focused && v != draft { draft = v }
+                    }
             }
             .padding(14)
 

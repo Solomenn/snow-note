@@ -2,11 +2,14 @@ import SwiftUI
 
 // 弹出状态：pull 是落下来多少（0 = 全藏在菜单栏后面，1 = 全落下来），
 // drag 是手往下拽 / 往上推的距离，cardHeight 是这块玻璃的高度，visible 为 false 时雪停下不动。
+// editing 为 true 时雪上是多行编辑框；draft 是编辑框里正在写的整张便签（第一行标题，后面每行一条小项）。
 final class DropMotion: ObservableObject {
     @Published var pull: CGFloat = 0
     @Published var drag: CGFloat = 0
     @Published var cardHeight: CGFloat = 220
     @Published var visible = false
+    @Published var editing = false
+    @Published var draft = ""
 }
 
 // 从菜单栏下面落下来的那块玻璃，外面包一层裁切区，让它看起来是从菜单栏后面滑出来的。
@@ -23,7 +26,7 @@ struct DropView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            CardView(store: store, onOpenMain: onOpenMain, glass: glass, time: time,
+            CardView(store: store, motion: motion, onOpenMain: onOpenMain, glass: glass, time: time,
                      paused: !motion.visible, covered: covered)
                 .offset(y: -(1 - motion.pull) * (motion.cardHeight + 30) + motion.drag)
                 .gesture(dragGesture)
@@ -55,14 +58,15 @@ struct DropView: View {
 // 玻璃本身：上面是日期、编号、两个按钮和小项，下面一道积雪，标题写在雪里。
 struct CardView: View {
     @ObservedObject var store: Store
+    @ObservedObject var motion: DropMotion
     var onOpenMain: () -> Void
     var glass = true
     var time: Double? = nil
     var paused = false
     var covered: CGFloat? = nil
 
-    @State private var editing = false
     @FocusState private var focused: Bool
+    @State private var pending: DispatchWorkItem?
 
     static let width: CGFloat = 300
 
@@ -88,7 +92,7 @@ struct CardView: View {
             .padding(.horizontal, 16)
             .padding(.top, 13)
 
-            if let note, !note.items.isEmpty {
+            if !motion.editing, let note, !note.items.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(note.items) { item in
                         GlassItemRow(item: item) { store.toggleItem(note.id, line: item.id) }
@@ -116,27 +120,64 @@ struct CardView: View {
 
     @ViewBuilder
     private func title(_ note: Note?) -> some View {
-        if editing {
-            TextField("", text: titleBinding, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(Fonts.round(20))
-                .foregroundColor(Palette.snowInk)
-                .tint(Palette.snowInk)
-                .lineLimit(1...3)
-                .focused($focused)
-                .onSubmit { editing = false }
-                .onAppear { focused = true }
-                .onChange(of: focused) { _, now in if !now { editing = false } }
+        if motion.editing {
+            ZStack(alignment: .topLeading) {
+                if motion.draft.isEmpty {
+                    Text("第一行写现在要做的事\n下面每行一条小项")
+                        .font(Fonts.round(15, .medium))
+                        .foregroundColor(Palette.snowInk.opacity(0.45))
+                        .padding(.leading, 5)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $motion.draft)
+                    .font(Fonts.round(15, .medium))
+                    .foregroundColor(Palette.snowInk)
+                    .tint(Palette.snowInk)
+                    .scrollContentBackground(.hidden)
+                    .scrollIndicators(.never)
+                    .focused($focused)
+                    .frame(height: Self.editorHeight(motion.draft))
+                    .onAppear { focused = true }
+                    .onChange(of: motion.draft) { _, v in scheduleCommit(v) }
+                    .onChange(of: focused) { _, now in if !now { motion.editing = false } }
+            }
+            .onChange(of: motion.editing) { _, now in
+                if !now { pending?.cancel(); commit(motion.draft) }
+            }
         } else if let note, !note.title.isEmpty {
             Engraved(text: note.title, size: 20, covered: covered ?? (note.done ? 1 : 0))
                 .contentShape(Rectangle())
-                .onTapGesture { editing = true }
+                .onTapGesture { beginEditing() }
         } else {
             Engraved(text: "在雪上写下现在要做的事", size: 15)
                 .opacity(0.55)
                 .contentShape(Rectangle())
-                .onTapGesture { editing = true }
+                .onTapGesture { beginEditing() }
         }
+    }
+
+    // 点雪：把整张便签的字放进编辑框，开始编辑。
+    private func beginEditing() {
+        motion.draft = store.current?.text ?? ""
+        motion.editing = true
+    }
+
+    // 打字时不马上存：停手 0.3 秒后才把编辑框里的字写回便签。
+    private func scheduleCommit(_ v: String) {
+        pending?.cancel()
+        let w = DispatchWorkItem { commit(v) }
+        pending = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+    }
+
+    private func commit(_ v: String) {
+        if store.current?.text != v { store.setCurrentText(v) }
+    }
+
+    // 编辑框的高度：按行数估算，一行中文约 17 个字会折行；最矮 2 行，最高 11 行，超过就在框里滚动。
+    static func editorHeight(_ s: String) -> CGFloat {
+        let lines = s.components(separatedBy: "\n").reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / 17))) }
+        return CGFloat(min(max(lines, 2), 11)) * 21 + 10
     }
 
     private var background: some View {
@@ -146,11 +187,6 @@ struct CardView: View {
             SnowField(count: 36, time: time, paused: paused)
             GrainOverlay(opacity: 0.035)
         }
-    }
-
-    private var titleBinding: Binding<String> {
-        Binding(get: { store.current?.title ?? "" },
-                set: { store.setCurrentTitle($0) })
     }
 
     static func dateText(_ d: Date) -> String {

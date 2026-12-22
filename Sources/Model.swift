@@ -42,12 +42,6 @@ struct Note: Identifiable, Codable, Equatable {
         return out
     }
 
-    mutating func setTitle(_ s: String) {
-        var lines = text.components(separatedBy: "\n")
-        lines[0] = s
-        text = lines.joined(separator: "\n")
-    }
-
     mutating func toggleItem(_ line: Int) {
         var lines = text.components(separatedBy: "\n")
         guard line < lines.count else { return }
@@ -132,10 +126,10 @@ final class Store: ObservableObject {
         if currentID == id { currentID = nil }
     }
 
-    func setCurrentTitle(_ s: String) {
+    func setCurrentText(_ s: String) {
         if let i = currentIndex {
-            notes[i].setTitle(s)
-        } else if !s.isEmpty {
+            notes[i].text = s
+        } else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             add(text: s, makeCurrent: true)
         }
     }
