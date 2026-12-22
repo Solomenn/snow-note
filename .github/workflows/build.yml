@@ -1,0 +1,40 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.sh
+      - name: Snapshots
+        run: ./build/SnowNote.app/Contents/MacOS/SnowNote --snapshot shots
+      - name: Launch test
+        run: |
+          ./build/SnowNote.app/Contents/MacOS/SnowNote --demo &
+          PID=$!
+          sleep 4
+          screencapture -x shots/live_0.png || true
+          sleep 0.4; screencapture -x shots/live_1.png || true
+          sleep 2; screencapture -x shots/live_2.png || true
+          kill -0 $PID
+          kill $PID
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SnowNote
+          path: build/SnowNote.zip
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest build/SnowNote.zip --title "积雪便签 最新版" --notes "下载 SnowNote.zip，解压后把 SnowNote.app 拖进应用程序。"

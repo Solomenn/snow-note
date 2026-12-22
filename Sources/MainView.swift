@@ -1,0 +1,134 @@
+import SwiftUI
+
+// 主页面：整扇窗是透出桌面的磨砂玻璃，雪在后面飘；便签一张张排开，每张底边一道积雪。
+// 当前那张的标题写在它的雪里；点笔迹按钮换一张。
+struct MainView: View {
+    @ObservedObject var store: Store
+    var glass = true
+    var time: Double? = nil
+    private let cols = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 22, alignment: .top)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("便签")
+                    .font(Fonts.round(26))
+                    .foregroundColor(.white.opacity(0.92))
+                Text("\(store.notes.count)")
+                    .font(Fonts.mono(12))
+                    .foregroundColor(.white.opacity(0.45))
+                Spacer()
+                Button { withAnimation(.easeOut(duration: 0.2)) { _ = store.add() } } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Palette.deep)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(Palette.snowTop))
+                }
+                .buttonStyle(.plain)
+                .help("新便签")
+            }
+            .padding(.horizontal, 32)
+            .padding(.top, 40)
+            .padding(.bottom, 20)
+
+            ScrollView {
+                LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
+                    ForEach(store.notes) { note in
+                        NoteTile(
+                            note: store.binding(note.id),
+                            isCurrent: store.currentID == note.id,
+                            setCurrent: {
+                                withAnimation(.easeInOut(duration: 0.5)) {
+                                    store.currentID = (store.currentID == note.id) ? nil : note.id
+                                }
+                            },
+                            delete: { withAnimation { store.delete(note.id) } }
+                        )
+                    }
+                }
+                .padding(.horizontal, 32)
+                .padding(.top, 4)
+                .padding(.bottom, 36)
+            }
+            .scrollContentBackground(.hidden)
+        }
+        .background(
+            ZStack {
+                if glass { VisualEffect() } else { FakeWallpaper(time: time ?? 0) }
+                Palette.deep.opacity(glass ? 0.5 : 0.45)
+                SnowField(count: 80, time: time)
+                GrainOverlay(opacity: 0.07)
+            }
+            .ignoresSafeArea()
+        )
+        .frame(minWidth: 560, minHeight: 420)
+    }
+}
+
+struct NoteTile: View {
+    @Binding var note: Note
+    let isCurrent: Bool
+    let setCurrent: () -> Void
+    let delete: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text(String(format: "No.%04d", note.seq))
+                        .font(Fonts.mono(9))
+                        .foregroundColor(.white.opacity(0.45))
+                    Spacer()
+                    Button(action: setCurrent) {
+                        Image(systemName: "scribble.variable")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.white.opacity(isCurrent ? 0.9 : 0.55))
+                    }
+                    .buttonStyle(.plain)
+                    .opacity(isCurrent || hover ? 1 : 0)
+                    .help(isCurrent ? "从雪上抹掉" : "写到雪上，设为当前")
+
+                    Menu {
+                        Button(note.done ? "标为未完成" : "标为完成") { note.done.toggle() }
+                        Button("删除", role: .destructive, action: delete)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.55))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .opacity(hover ? 1 : 0)
+                }
+
+                TextEditor(text: $note.text)
+                    .font(.system(size: 13.5))
+                    .foregroundColor(.white.opacity(0.88))
+                    .tint(.white)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: 128)
+                    .opacity(note.done ? 0.45 : 1)
+            }
+            .padding(14)
+
+            ZStack(alignment: .topLeading) {
+                SnowLedge(seed: Double(note.seq))
+                if isCurrent {
+                    Engraved(text: note.title, size: 15, covered: note.done ? 1 : 0, lines: 1)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 13)
+                        .transition(.opacity)
+                }
+            }
+            .frame(height: isCurrent ? 44 : 16)
+        }
+        .background(Color.white.opacity(hover ? 0.09 : 0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    }
+}
