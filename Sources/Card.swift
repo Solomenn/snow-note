@@ -2,14 +2,17 @@ import SwiftUI
 
 // 弹出状态：pull 是落下来多少（0 = 全藏在菜单栏后面，1 = 全落下来），
 // drag 是手往下拽 / 往上推的距离，cardHeight 是这块玻璃的高度，visible 为 false 时雪停下不动。
-// editing 为 true 时雪上是多行编辑框；draft 是编辑框里正在写的整张便签（第一行标题，后面每行一条小项）。
+// editing：光标正在雪里的标题或某一条小项里。focusedRowEmpty：光标所在的那条小项是空的。
+// deleteTick：在空的小项里按了删除键，每按一次加 1。focusTick：要把光标放进雪里的标题，每要一次加 1（⌥空格打开时）。
 final class DropMotion: ObservableObject {
     @Published var pull: CGFloat = 0
     @Published var drag: CGFloat = 0
     @Published var cardHeight: CGFloat = 220
     @Published var visible = false
     @Published var editing = false
-    @Published var draft = ""
+    var focusedRowEmpty = false
+    @Published var deleteTick = 0
+    @Published var focusTick = 0
 }
 
 // 从菜单栏下面落下来的那块玻璃，外面包一层裁切区，让它看起来是从菜单栏后面滑出来的。
@@ -56,6 +59,18 @@ struct DropView: View {
 }
 
 // 玻璃本身：上面是日期、编号、两个按钮和小项，下面一道积雪，标题写在雪里。
+// 标题和每一条小项都是在原处直接改的：点哪里，光标就在哪里。
+struct EditRow: Identifiable, Equatable {
+    var id = UUID()
+    var text: String
+    var checked: Bool?     // nil 表示这一行没有方框
+}
+
+enum CardField: Hashable {
+    case title
+    case row(UUID)
+}
+
 struct CardView: View {
     @ObservedObject var store: Store
     @ObservedObject var motion: DropMotion
@@ -65,10 +80,28 @@ struct CardView: View {
     var paused = false
     var covered: CGFloat? = nil
 
-    @FocusState private var focused: Bool
+    @State private var title: String
+    @State private var rows: [EditRow]
+    @State private var noteID: UUID?
     @State private var pending: DispatchWorkItem?
+    @FocusState private var focus: CardField?
 
     static let width: CGFloat = 300
+
+    init(store: Store, motion: DropMotion, onOpenMain: @escaping () -> Void,
+         glass: Bool = true, time: Double? = nil, paused: Bool = false, covered: CGFloat? = nil) {
+        self.store = store
+        self.motion = motion
+        self.onOpenMain = onOpenMain
+        self.glass = glass
+        self.time = time
+        self.paused = paused
+        self.covered = covered
+        let n = store.current
+        _title = State(initialValue: n?.title ?? "")
+        _rows = State(initialValue: Self.rows(of: n))
+        _noteID = State(initialValue: n?.id)
+    }
 
     var body: some View {
         let note = store.current
@@ -80,6 +113,7 @@ struct CardView: View {
                 Spacer()
                 GlassIcon(name: note?.done == true ? "arrow.uturn.backward" : "checkmark") {
                     if let note {
+                        commitNow()
                         withAnimation(.easeInOut(duration: 1.1)) { store.toggleDone(note.id) }
                     }
                 }
@@ -92,11 +126,9 @@ struct CardView: View {
             .padding(.horizontal, 16)
             .padding(.top, 13)
 
-            if !motion.editing, let note, !note.items.isEmpty {
+            if !rows.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(note.items) { item in
-                        GlassItemRow(item: item) { store.toggleItem(note.id, line: item.id) }
-                    }
+                    ForEach(rows) { row in rowView(row) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -104,80 +136,171 @@ struct CardView: View {
 
             Color.clear.frame(height: 22)
 
-            title(note)
+            titleView(note)
                 .padding(.horizontal, 18)
                 .padding(.top, 20)
                 .padding(.bottom, 18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(SnowLedge(seed: Double(note?.seq ?? 3)))
+                .contentShape(Rectangle())
+                .onTapGesture { focus = .title }
         }
         .frame(width: Self.width)
         .background(background)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+        .onChange(of: store.current) { _, n in reload(n) }
+        .onChange(of: title) { _, _ in commitSoon() }
+        .onChange(of: rows) { _, _ in commitSoon(); updateRowEmpty() }
+        .onChange(of: focus) { _, f in
+            motion.editing = (f != nil)
+            updateRowEmpty()
+            if f == nil { commitNow(dropEmptyRows: true) }
+        }
+        .onChange(of: motion.editing) { _, now in if !now { focus = nil } }
+        .onChange(of: motion.deleteTick) { _, _ in deleteFocusedEmptyRow() }
+        .onChange(of: motion.focusTick) { _, _ in focus = .title }
     }
 
+    // 雪里的标题：底下一直有一个输入框，字颜色是透明的；上面盖着按进雪里的字。
+    // 点下去光标就落在点的那个字旁边；正在输入时，盖着的字拿掉，输入框的字显出来。
     @ViewBuilder
-    private func title(_ note: Note?) -> some View {
-        if motion.editing {
-            ZStack(alignment: .topLeading) {
-                if motion.draft.isEmpty {
-                    Text("第一行写现在要做的事\n下面每行一条小项")
-                        .font(Fonts.round(15, .medium))
-                        .foregroundColor(Palette.snowInk.opacity(0.45))
-                        .padding(.leading, 5)
+    private func titleView(_ note: Note?) -> some View {
+        let editingTitle = focus == .title
+        ZStack(alignment: .topLeading) {
+            TextField("", text: $title, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(Fonts.round(20))
+                .foregroundColor(editingTitle ? Palette.snowInk : .clear)
+                .tint(Palette.snowInk)
+                .lineLimit(1...3)
+                .focused($focus, equals: .title)
+                .onSubmit { addRow(at: rows.count) }
+            if !editingTitle {
+                if title.isEmpty {
+                    Engraved(text: "在雪上写下现在要做的事", size: 15)
+                        .opacity(0.55)
+                        .allowsHitTesting(false)
+                } else {
+                    Engraved(text: title, size: 20, covered: covered ?? (note?.done == true ? 1 : 0))
                         .allowsHitTesting(false)
                 }
-                TextEditor(text: $motion.draft)
-                    .font(Fonts.round(15, .medium))
-                    .foregroundColor(Palette.snowInk)
-                    .tint(Palette.snowInk)
-                    .scrollContentBackground(.hidden)
-                    .scrollIndicators(.never)
-                    .focused($focused)
-                    .frame(height: Self.editorHeight(motion.draft))
-                    .onAppear { focused = true }
-                    .onChange(of: motion.draft) { _, v in scheduleCommit(v) }
-                    .onChange(of: focused) { _, now in if !now { motion.editing = false } }
             }
-            .onChange(of: motion.editing) { _, now in
-                if !now { pending?.cancel(); commit(motion.draft) }
-            }
-        } else if let note, !note.title.isEmpty {
-            Engraved(text: note.title, size: 20, covered: covered ?? (note.done ? 1 : 0))
-                .contentShape(Rectangle())
-                .onTapGesture { beginEditing() }
-        } else {
-            Engraved(text: "在雪上写下现在要做的事", size: 15)
-                .opacity(0.55)
-                .contentShape(Rectangle())
-                .onTapGesture { beginEditing() }
         }
     }
 
-    // 点雪：把整张便签的字放进编辑框，开始编辑。
-    private func beginEditing() {
-        motion.draft = store.current?.text ?? ""
-        motion.editing = true
+    // 玻璃上的一条小项：方框（或圆点）+ 直接可改的字。Enter 在下面新起一条；空的时候按删除键，这一条去掉。
+    private func rowView(_ row: EditRow) -> some View {
+        let checked = row.checked == true
+        return HStack(alignment: .firstTextBaseline, spacing: 9) {
+            if let c = row.checked {
+                Button { toggle(row.id) } label: {
+                    Image(systemName: c ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(c ? 0.5 : 0.65))
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("·")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white.opacity(0.5))
+                    .frame(width: 11)
+            }
+            TextField("", text: binding(row.id), axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundColor(.white.opacity(checked ? 0.38 : 0.86))
+                .tint(.white)
+                .lineLimit(1...3)
+                .focused($focus, equals: .row(row.id))
+                .onSubmit {
+                    if let i = rows.firstIndex(where: { $0.id == row.id }) { addRow(at: i + 1) }
+                }
+        }
     }
 
-    // 打字时不马上存：停手 0.3 秒后才把编辑框里的字写回便签。
-    private func scheduleCommit(_ v: String) {
+    private func binding(_ id: UUID) -> Binding<String> {
+        Binding(get: { rows.first { $0.id == id }?.text ?? "" },
+                set: { v in if let i = rows.firstIndex(where: { $0.id == id }) { rows[i].text = v } })
+    }
+
+    // 在第 index 个位置插入一条空的方框小项，并把光标放进去。
+    private func addRow(at index: Int) {
+        let r = EditRow(text: "", checked: false)
+        rows.insert(r, at: min(index, rows.count))
+        commitNow()
+        DispatchQueue.main.async { focus = .row(r.id) }
+    }
+
+    private func toggle(_ id: UUID) {
+        guard let i = rows.firstIndex(where: { $0.id == id }), rows[i].checked != nil else { return }
+        rows[i].checked?.toggle()
+        commitNow()
+    }
+
+    // 在空的小项里按删除键：这一条去掉，光标回到上一条（没有上一条就回到雪里的标题）。
+    private func deleteFocusedEmptyRow() {
+        guard case .row(let id) = focus, let i = rows.firstIndex(where: { $0.id == id }), rows[i].text.isEmpty else { return }
+        rows.remove(at: i)
+        commitNow()
+        let next: CardField = i > 0 ? .row(rows[i - 1].id) : .title
+        DispatchQueue.main.async { focus = next }
+    }
+
+    private func updateRowEmpty() {
+        if case .row(let id) = focus {
+            motion.focusedRowEmpty = rows.first { $0.id == id }?.text.isEmpty ?? false
+        } else {
+            motion.focusedRowEmpty = false
+        }
+    }
+
+    // 便签在别处被改了（主页、换了当前事项）：没在打字时，把新内容拿过来。
+    private func reload(_ n: Note?) {
+        if let n, noteID == nil, focus != nil {
+            noteID = n.id          // 刚在空雪面上写出一张新便签，就是它
+            return
+        }
+        if n?.id != noteID || focus == nil {
+            noteID = n?.id
+            let t = n?.title ?? ""
+            let r = Self.rows(of: n)
+            if t != title { title = t }
+            if r.map(\.text) != rows.map(\.text) || r.map(\.checked) != rows.map(\.checked) { rows = r }
+        }
+    }
+
+    // 打字时不马上存：停手 0.3 秒后才写回便签。
+    private func commitSoon() {
         pending?.cancel()
-        let w = DispatchWorkItem { commit(v) }
+        let w = DispatchWorkItem { commitNow() }
         pending = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
     }
 
-    private func commit(_ v: String) {
-        if store.current?.text != v { store.setCurrentText(v) }
+    private func commitNow(dropEmptyRows: Bool = false) {
+        pending?.cancel()
+        if dropEmptyRows && rows.contains(where: { $0.text.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            rows.removeAll { $0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        }
+        let text = Self.compose(title, rows)
+        if store.current?.text != text { store.setCurrentText(text) }
     }
 
-    // 编辑框的高度：按行数估算，一行中文约 17 个字会折行；最矮 2 行，最高 11 行，超过就在框里滚动。
-    static func editorHeight(_ s: String) -> CGFloat {
-        let lines = s.components(separatedBy: "\n").reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / 17))) }
-        return CGFloat(min(max(lines, 2), 11)) * 21 + 10
+    static func rows(of n: Note?) -> [EditRow] {
+        (n?.items ?? []).map { EditRow(text: $0.text, checked: $0.checked) }
+    }
+
+    // 标题 + 小项 → 便签的字：第一行标题，后面每行一条（方框写成 "- [ ] " 或 "- [x] "）。
+    static func compose(_ title: String, _ rows: [EditRow]) -> String {
+        ([title] + rows.map { r in
+            switch r.checked {
+            case .some(true): return "- [x] " + r.text
+            case .some(false): return "- [ ] " + r.text
+            case .none: return r.text
+            }
+        }).joined(separator: "\n")
     }
 
     private var background: some View {
@@ -194,37 +317,6 @@ struct CardView: View {
         f.locale = Locale(identifier: "zh_CN")
         f.dateFormat = "MM/dd EEE HH:mm"
         return f.string(from: d)
-    }
-}
-
-// 玻璃上的一行小项：方框 + 淡白色的字；勾上后变暗、划掉。
-struct GlassItemRow: View {
-    let item: Note.Item
-    let toggle: () -> Void
-
-    var body: some View {
-        let checked = item.checked == true
-        HStack(alignment: .firstTextBaseline, spacing: 9) {
-            if let c = item.checked {
-                Button(action: toggle) {
-                    Image(systemName: c ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 11))
-                        .foregroundColor(.white.opacity(c ? 0.5 : 0.65))
-                }
-                .buttonStyle(.plain)
-            } else {
-                Text("·")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundColor(.white.opacity(0.5))
-                    .frame(width: 11)
-            }
-            Text(item.text)
-                .font(.system(size: 13))
-                .foregroundColor(.white.opacity(checked ? 0.38 : 0.86))
-                .strikethrough(checked, color: .white.opacity(0.35))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-        }
     }
 }
 

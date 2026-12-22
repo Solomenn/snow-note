@@ -40,14 +40,6 @@ enum Snapshot {
         drop("drop_drag.png", time: 3)
         motion.drag = 0
 
-        // 在雪上编辑：多行编辑框，Enter 换出来的每一行都在
-        motion.draft = store.current!.text
-        motion.editing = true
-        motion.cardHeight = DropController.measureCard(store, motion)
-        drop("drop_editing.png", time: 3.5)
-        motion.editing = false
-        motion.cardHeight = DropController.measureCard(store, motion)
-
         for (i, c) in [CGFloat(0), 0.33, 0.66, 1].enumerated() {
             drop(String(format: "cover_%02d.png", i), time: 4 + Double(i) * 0.4, covered: c)
         }

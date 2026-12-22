@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import ServiceManagement
+import Carbon
 
 @main
 enum Main {
@@ -28,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var item: NSStatusItem!
     var drop: DropController!
     var mainWindow: NSWindow?
+    var hotKey: HotKey?
     let mainVisible = WindowVisibility()
     var sub: AnyCancellable?
 
@@ -51,6 +53,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 if self.isLit != self.shownLit { self.updateIcon(nudge: false) }
             }
+        }
+
+        // ⌥空格：在任何地方按一下，玻璃落下来、光标已经在雪里；再按一下收回去
+        hotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) { [weak self] in
+            self?.toggleDrop(focusTitle: true)
+        }
+
+        // 第一次打开时，自动设成开机启动
+        if !UserDefaults.standard.bool(forKey: "didSetupLogin") {
+            UserDefaults.standard.set(true, forKey: "didSetupLogin")
+            try? SMAppService.mainApp.register()
         }
 
         if CommandLine.arguments.contains("--demo") {
@@ -79,13 +92,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // 点一下：图标上的三粒雪往下落一点，0.18 秒后回原位；玻璃落下来或升回去。
-    func toggleDrop() {
+    func toggleDrop(focusTitle: Bool = false) {
         updateIcon(nudge: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { self.updateIcon(nudge: false) }
         if drop.isShown {
             drop.retract()
         } else if let b = item.button, let w = b.window {
-            drop.show(below: w.convertToScreen(b.convert(b.bounds, to: nil)))
+            drop.show(below: w.convertToScreen(b.convert(b.bounds, to: nil)), focusTitle: focusTitle)
         }
     }
 
@@ -216,9 +229,7 @@ final class DropController {
 
         // 便签变了、编辑框行数变了、进出编辑时，重新量玻璃的高度；只在玻璃显示时量，连续变化只量最后一次
         subs.append(store.objectWillChange.sink { [weak self] _ in self?.scheduleRelayout() })
-        subs.append(motion.$editing.removeDuplicates().sink { [weak self] _ in self?.scheduleRelayout() })
-        subs.append(motion.$draft.map { CardView.editorHeight($0) }.removeDuplicates()
-            .sink { [weak self] _ in self?.scheduleRelayout() })
+
     }
 
     private func scheduleRelayout() {
@@ -249,7 +260,7 @@ final class DropController {
                        display: true)
     }
 
-    func show(below rect: NSRect) {
+    func show(below rect: NSRect, focusTitle: Bool = false) {
         anchor = rect
         motion.pull = 0
         motion.drag = 0
@@ -260,13 +271,19 @@ final class DropController {
         isShown = true
         DispatchQueue.main.async {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) { self.motion.pull = 1 }
+            if focusTitle { self.motion.focusTick += 1 }
         }
         if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
             self?.retract()
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
-            if e.keyCode == 53 {   // Esc：正在雪上写字时先结束编辑，否则把玻璃收回去
-                if self?.motion.editing == true { self?.motion.editing = false } else { self?.retract() }
+            guard let self else { return e }
+            if e.keyCode == 53 {   // Esc：光标在标题或小项里时先结束编辑，否则把玻璃收回去
+                if self.motion.editing { self.motion.editing = false } else { self.retract() }
+                return nil
+            }
+            if e.keyCode == 51 && self.motion.focusedRowEmpty {   // 在空的小项里按删除键：去掉这一条
+                self.motion.deleteTick += 1
                 return nil
             }
             return e
@@ -323,5 +340,22 @@ enum Icon {
         }
         img.isTemplate = true
         return img
+    }
+}
+
+// 全局快捷键（不需要辅助功能权限）：按下时调用 handler。
+final class HotKey {
+    private var ref: EventHotKeyRef?
+    private static var handler: (() -> Void)?
+
+    init(keyCode: UInt32, modifiers: UInt32, handler: @escaping () -> Void) {
+        HotKey.handler = handler
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { HotKey.handler?() }
+            return noErr
+        }, 1, &spec, nil, nil)
+        let id = EventHotKeyID(signature: OSType(0x534E_4F57), id: 1)
+        RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
     }
 }

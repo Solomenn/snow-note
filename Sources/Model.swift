@@ -29,7 +29,11 @@ struct Note: Identifiable, Codable, Equatable {
             let t = raw.trimmingCharacters(in: .whitespaces)
             if t.isEmpty { continue }
             let low = t.lowercased()
-            if t.hasPrefix("- [ ] ") {
+            if t == "- [ ]" {
+                out.append(Item(id: i, text: "", checked: false))
+            } else if low == "- [x]" {
+                out.append(Item(id: i, text: "", checked: true))
+            } else if t.hasPrefix("- [ ] ") {
                 out.append(Item(id: i, text: String(t.dropFirst(6)), checked: false))
             } else if low.hasPrefix("- [x] ") {
                 out.append(Item(id: i, text: String(t.dropFirst(6)), checked: true))
