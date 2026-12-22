@@ -186,7 +186,7 @@ struct FloatNoteView: View {
         .onChange(of: snow) { _, _ in commitSoon() }
         // 别处（主页、菜单栏）改了这张，而这里没在打字时，把新字拿过来
         .onChange(of: store.notes.first { $0.id == id }) { _, n in
-            guard let n, focus == nil else { return }
+            guard let n, pending == nil else { return }   // 这里没有还没存的字时，把新字拿过来
             if n.text != snow { snow = n.text }
         }
     }
@@ -195,6 +195,7 @@ struct FloatNoteView: View {
         pending?.cancel()
         let s = snow, id = id, store = store
         let w = DispatchWorkItem {
+            pending = nil   // 跑过了就清掉：退出前不能再拿这份旧字重跑一遍
             if let i = store.notes.firstIndex(where: { $0.id == id }), store.notes[i].text != s {
                 store.notes[i].text = s
             }

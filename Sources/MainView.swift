@@ -177,8 +177,9 @@ struct NoteTile: View {
         .onChange(of: snowDraft) { _, _ in commitSoon() }
         .onChange(of: skyDraft) { _, _ in commitSoon() }
         // 在菜单栏的玻璃里改了这张，而这里没在打字时，把新字拿过来
+        // 这里没有还没存的字时（光标停着也算），把别处改的新字拿过来
         .onChange(of: note) { _, n in
-            if focus == nil {
+            if pending == nil {
                 if n.text != snowDraft { snowDraft = n.text }
                 if n.sky != skyDraft { skyDraft = n.sky }
             }
@@ -201,6 +202,7 @@ struct NoteTile: View {
         pending?.cancel()
         let s = snowDraft, k = skyDraft
         let w = DispatchWorkItem {
+            pending = nil   // 跑过了就清掉：退出前不能再拿这份旧字重跑一遍
             if note.text != s || note.sky != k {
                 note.text = s
                 note.sky = k
@@ -308,7 +310,7 @@ struct SmallTile: View {
         }
         .onChange(of: snowDraft) { _, _ in commitSoon() }
         .onChange(of: note) { _, n in
-            guard focus == nil else { return }
+            guard pending == nil else { return }   // 这里没有还没存的字时，把别处改的新字拿过来
             if n.text != snowDraft { snowDraft = n.text }
         }
     }
@@ -316,7 +318,10 @@ struct SmallTile: View {
     private func commitSoon() {
         pending?.cancel()
         let s = snowDraft
-        let w = DispatchWorkItem { if note.text != s { note.text = s } }
+        let w = DispatchWorkItem {
+            pending = nil   // 跑过了就清掉：退出前不能再拿这份旧字重跑一遍
+            if note.text != s { note.text = s }
+        }
         pending = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
     }
