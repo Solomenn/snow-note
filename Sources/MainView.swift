@@ -111,7 +111,6 @@ struct NoteTile: View {
                     .help(isCurrent ? "从雪上抹掉" : "写到雪上，设为当前")
 
                     Menu {
-                        Button(note.done ? "标为未完成" : "标为完成") { note.done.toggle() }
                         Button("删除", role: .destructive, action: delete)
                     } label: {
                         Image(systemName: "ellipsis")
@@ -132,7 +131,6 @@ struct NoteTile: View {
                     .scrollContentBackground(.hidden)
                     .scrollIndicators(.never)
                     .frame(height: 128)
-                    .opacity(note.done ? 0.45 : 1)
                     .focused($focused)
                     .onAppear { draft = note.text }
                     .onChange(of: draft) { _, v in
@@ -151,7 +149,7 @@ struct NoteTile: View {
             ZStack(alignment: .topLeading) {
                 SnowLedge(seed: Double(note.seq))
                 if isCurrent {
-                    Engraved(text: note.title, size: 15, covered: note.done ? 1 : 0, lines: 1)
+                    Engraved(text: note.title, size: 15, lines: 1)
                         .padding(.horizontal, 14)
                         .padding(.top, 13)
                         .transition(.opacity)

@@ -16,13 +16,13 @@ enum Snapshot {
         let motion = DropMotion()
         motion.cardHeight = DropController.measureCard(store, motion)
 
-        func drop(_ name: String, time: Double, covered: CGFloat? = nil) {
+        func drop(_ name: String, time: Double) {
             let v = ZStack(alignment: .top) {
                 FakeWallpaper(time: time)
                 VStack(spacing: 0) {
                     Rectangle().fill(Color.black.opacity(0.35)).frame(height: 24)
                     DropView(store: store, motion: motion, onRetract: {}, onOpenMain: {},
-                             glass: false, time: time, covered: covered)
+                             glass: false, time: time)
                 }
             }
             .frame(width: CardView.width + 160)
@@ -39,10 +39,6 @@ enum Snapshot {
         motion.drag = 20
         drop("drop_drag.png", time: 3)
         motion.drag = 0
-
-        for (i, c) in [CGFloat(0), 0.33, 0.66, 1].enumerated() {
-            drop(String(format: "cover_%02d.png", i), time: 4 + Double(i) * 0.4, covered: c)
-        }
 
         store.currentID = nil
         motion.cardHeight = DropController.measureCard(store, motion)

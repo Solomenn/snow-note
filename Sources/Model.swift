@@ -1,65 +1,21 @@
 import Foundation
 import SwiftUI
 
-// 一张便签。text 的第一行是标题，后面每一行是一条小项：
-//   "- [ ] 补上数字"  → 没勾的方框
-//   "- [x] 列出本周"  → 勾上的方框
-//   其他行            → 普通的一行字
+// 一张便签：就是一段字，想写什么写什么。第一行在主页上当作这张便签的名字显示。
 struct Note: Identifiable, Codable, Equatable {
     var id = UUID()
     var seq: Int
     var text: String
     var color: Int = 0
-    var done = false
+    var done = false          // 旧版本留下的字段，现在不用；留着是为了能读旧的 notes.json
     var created = Date()
 
     var title: String {
         text.components(separatedBy: "\n").first ?? ""
     }
-
-    struct Item: Identifiable {
-        let id: Int          // 这一行在 text 里是第几行（从 0 数）
-        let text: String
-        let checked: Bool?   // nil 表示这一行没有方框
-    }
-
-    var items: [Item] {
-        var out: [Item] = []
-        for (i, raw) in text.components(separatedBy: "\n").enumerated() where i > 0 {
-            let t = raw.trimmingCharacters(in: .whitespaces)
-            if t.isEmpty { continue }
-            let low = t.lowercased()
-            if t == "- [ ]" {
-                out.append(Item(id: i, text: "", checked: false))
-            } else if low == "- [x]" {
-                out.append(Item(id: i, text: "", checked: true))
-            } else if t.hasPrefix("- [ ] ") {
-                out.append(Item(id: i, text: String(t.dropFirst(6)), checked: false))
-            } else if low.hasPrefix("- [x] ") {
-                out.append(Item(id: i, text: String(t.dropFirst(6)), checked: true))
-            } else if t.hasPrefix("- ") || t.hasPrefix("· ") {
-                out.append(Item(id: i, text: String(t.dropFirst(2)), checked: nil))
-            } else {
-                out.append(Item(id: i, text: t, checked: nil))
-            }
-        }
-        return out
-    }
-
-    mutating func toggleItem(_ line: Int) {
-        var lines = text.components(separatedBy: "\n")
-        guard line < lines.count else { return }
-        let l = lines[line]
-        if let r = l.range(of: "- [ ] ") {
-            lines[line] = l.replacingCharacters(in: r, with: "- [x] ")
-        } else if let r = l.range(of: "- [x] ") ?? l.range(of: "- [X] ") {
-            lines[line] = l.replacingCharacters(in: r, with: "- [ ] ")
-        }
-        text = lines.joined(separator: "\n")
-    }
 }
 
-// 所有便签 + 哪一张是"当前事项"。存在 ~/Library/Application Support/SnowNote/notes.json
+// 所有便签 + 哪一张是"当前便签"（落下来的玻璃上显示的那张）。存在 ~/Library/Application Support/SnowNote/notes.json
 final class Store: ObservableObject {
     @Published var notes: [Note] = [] { didSet { scheduleSave() } }
     @Published var currentID: UUID? { didSet { scheduleSave() } }
@@ -81,21 +37,19 @@ final class Store: ObservableObject {
         url = dir.appendingPathComponent("notes.json")
         if let data = try? Data(contentsOf: url!),
            let s = try? JSONDecoder().decode(Saved.self, from: data) {
-            notes = s.notes
-            currentID = s.currentID
-        } else {
-            let id = add(text: "点一下菜单栏的积雪，看看现在该做什么\n- [ ] 右键积雪图标，打开便签主页\n- [ ] 在主页点笔迹按钮，换一张当前事项", makeCurrent: true)
-            _ = id
+            // 旧版本第一次打开时自动塞进去的那张说明便签：删掉
+            notes = s.notes.filter { !$0.text.hasPrefix("点一下菜单栏的积雪，看看现在该做什么") }
+            currentID = notes.contains { $0.id == s.currentID } ? s.currentID : nil
         }
     }
 
     private func loadDemo() {
         notes = [
-            Note(seq: 7, text: "写完这周的周报\n- [x] 列出本周做了什么\n- [ ] 补上实验数字\n- [ ] 晚饭前发出去"),
-            Note(seq: 6, text: "周五下午三点 组会\n- [ ] 准备三页图"),
+            Note(seq: 7, text: "写完这周的周报\n晚饭前发出去，记得把实验数字补上"),
+            Note(seq: 6, text: "周五下午三点 组会"),
             Note(seq: 5, text: "买牛奶、鸡蛋、一把新伞"),
-            Note(seq: 4, text: "想读的书\n- 一本讲排版的\n- 一本讲概率的"),
-            Note(seq: 3, text: "给家里打个电话", done: true),
+            Note(seq: 4, text: "想读的书\n一本讲排版的，一本讲概率的"),
+            Note(seq: 3, text: "给家里打个电话"),
         ]
         currentID = notes[0].id
     }
@@ -136,14 +90,6 @@ final class Store: ObservableObject {
         } else if !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             add(text: s, makeCurrent: true)
         }
-    }
-
-    func toggleDone(_ id: UUID) {
-        if let i = notes.firstIndex(where: { $0.id == id }) { notes[i].done.toggle() }
-    }
-
-    func toggleItem(_ id: UUID, line: Int) {
-        if let i = notes.firstIndex(where: { $0.id == id }) { notes[i].toggleItem(line) }
     }
 
     func binding(_ id: UUID) -> Binding<Note> {
