@@ -3,8 +3,13 @@ name: hold
 # 有就当场编译、截图，把应用和截图放到下载页（release latest）。GitHub 每个任务最多跑 6 小时，这里跑 5 小时 40 分钟。
 on:
   workflow_dispatch:
+    inputs:
+      tries:
+        description: 第几次排队
+        default: "1"
 permissions:
   contents: write
+  actions: write
 jobs:
   hold:
     runs-on: macos-26
@@ -42,3 +47,19 @@ jobs:
             fi
             sleep 20
           done
+
+  # 一直没分到机器（一步都没跑）时，再排一次，最多排 12 次；手动取消的不再排
+  requeue:
+    needs: hold
+    if: always() && needs.hold.result == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 再排一次
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIES: ${{ inputs.tries || '1' }}
+        run: |
+          STEPS=$(gh run view ${{ github.run_id }} -R ${{ github.repository }} --json jobs -q '.jobs[] | select(.name=="hold") | .steps | length')
+          if [ "$STEPS" != "0" ]; then echo "排到过机器，不再排"; exit 0; fi
+          if [ "$TRIES" -ge 12 ]; then echo "已经排了 $TRIES 次，停下"; exit 0; fi
+          gh workflow run hold.yml -R ${{ github.repository }} --ref main -f tries=$((TRIES + 1))
