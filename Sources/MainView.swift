@@ -29,7 +29,7 @@ struct MainView: View {
                     .font(Fonts.round(26))
                     .foregroundColor(.white.opacity(0.92))
                 Spacer()
-                Button { withAnimation(.easeOut(duration: 0.2)) { _ = store.add() } } label: {
+                Button { withAnimation(.easeOut(duration: 0.2)) { store.newSnowNote() } } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Palette.deep)
@@ -43,8 +43,8 @@ struct MainView: View {
             .padding(.bottom, 20)
 
             // 两段：上面是雪景便签（雪景玻璃上显示的那张排第一），下面是小便签（开在桌面上的排前面）。
-            // 空白的便签不显示，写了字才出现；雪景玻璃上那张即使空着也显示。
-            let snowNotes = store.notes.filter { !$0.small && (!$0.isBlank || $0.id == store.currentID) }
+            // 空白的小便签不显示，写了字才出现；雪景便签空着也显示（主页 + 新建的就是空的）。
+            let snowNotes = store.notes.filter { !$0.small }
                 .sorted { a, b in a.id == store.currentID && b.id != store.currentID }
             let smallNotes = store.notes.filter { $0.small && !$0.isBlank }
                 .sorted { a, b in a.floating && !b.floating }
@@ -59,7 +59,9 @@ struct MainView: View {
                                 setCurrent: {
                                     withAnimation(.easeInOut(duration: 0.3)) { store.currentID = note.id }
                                 },
-                                delete: { withAnimation { store.delete(note.id) } }
+                                delete: { withAnimation { store.delete(note.id) } },
+                                autoFocus: store.pendingFocus == note.id,
+                                focused: { store.pendingFocus = nil }
                             )
                             .modifier(Reorder(id: note.id, store: store, dragging: $dragging))
                         }
@@ -105,6 +107,8 @@ struct NoteTile: View {
     let isCurrent: Bool
     let setCurrent: () -> Void
     let delete: () -> Void
+    var autoFocus = false          // 主页 + 刚新建的这张：出现时光标直接放进它的雪上
+    var focused: () -> Void = {}   // 光标放进去以后调用一次（清掉 Store 里记的那张）
     @State private var hover = false
     @State private var snowDraft = ""
     @State private var skyDraft = ""
@@ -155,7 +159,14 @@ struct NoteTile: View {
             .stroke(Color.white.opacity(isCurrent ? 0.35 : 0.1), lineWidth: isCurrent ? 1 : 0.5))
         .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
-        .onAppear { snowDraft = note.text; skyDraft = note.sky }
+        .onAppear {
+            snowDraft = note.text
+            skyDraft = note.sky
+            // 主页 + 刚新建的这张：光标直接放进它的雪上
+            if autoFocus {
+                DispatchQueue.main.async { focus = .snow; focused() }
+            }
+        }
         // 打字只改这张便签自己的草稿，停手 0.3 秒后才写回便签
         .onChange(of: snowDraft) { _, _ in commitSoon() }
         .onChange(of: skyDraft) { _, _ in commitSoon() }

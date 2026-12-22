@@ -141,6 +141,17 @@ final class Store: ObservableObject {
         pendingFocus = id
     }
 
+    // 收回一张小便签：写了字的留在主页里；一个字都没写的空白便签直接删掉
+    func retractSmall(_ id: UUID) {
+        guard let n = notes.first(where: { $0.id == id }) else { return }
+        if n.isBlank { delete(id) } else { setFloating(id, false) }
+    }
+
+    // 主页上的 +：新建一张雪景便签，光标放进它的雪上
+    func newSnowNote() {
+        pendingFocus = add()
+    }
+
     // 钉到桌面 / 收回
     func setFloating(_ id: UUID, _ on: Bool) {
         if let i = notes.firstIndex(where: { $0.id == id }), notes[i].floating != on { notes[i].floating = on }

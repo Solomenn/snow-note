@@ -4,7 +4,8 @@ import Combine
 
 // 钉在桌面上的便签：每张 floating 为 true 的便签，各开一块浮在最上层的磨砂透明小窗。
 // 小窗里只有一块字、一种字体，能直接改，和主页同步。
-// 按住小窗最上面那一条可以拖到任何位置；在小窗上右键，就把它收回（floating 变成 false，小窗关掉）。
+// 按住小窗最上面那一条可以拖到任何位置；鼠标移到小窗上，右上角浮出 ×，点它收回（floating 变成 false，小窗关掉）。
+// 右键是系统正常的菜单（拷贝、粘贴等），不做别的事。
 final class FloatNotesManager {
     let store: Store
     private var windows: [UUID: FloatNoteWindow] = [:]
@@ -18,21 +19,13 @@ final class FloatNotesManager {
         sub = store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.sync() }
         }
-        // 小窗上的鼠标：按住最上面那一条就拖动；右键就收回
-        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
+        // 小窗上的鼠标：按住最上面那一条（右上角的 × 不算）就拖动
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in
             guard let self, let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
-            if e.type == .rightMouseDown {
-                // 右键收回：写了字的留在主页里；一个字都没写的空白便签直接删掉
-                if let n = self.store.notes.first(where: { $0.id == win.id }),
-                   (n.text + n.sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    self.store.delete(win.id)
-                } else {
-                    self.store.setFloating(win.id, false)
-                }
-                return nil
-            }
-            // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面
-            if e.locationInWindow.y >= win.panel.frame.height - 10 - FloatNoteView.handle {
+            // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面；
+            // 最右边 34 点是 × 按钮，不算拖动的地方
+            let p = e.locationInWindow
+            if p.y >= win.panel.frame.height - 10 - FloatNoteView.handle && p.x <= win.panel.frame.width - 10 - 34 {
                 win.panel.performDrag(with: e)
                 return nil
             }
@@ -117,6 +110,7 @@ struct FloatNoteView: View {
     @State private var snow: String
     @State private var pending: DispatchWorkItem?
     @FocusState private var focus: CardField?
+    @State private var hover = false
 
     static let width: CGFloat = 240
     static let handle: CGFloat = 20   // 最上面这么高的一条用来拖动
@@ -130,7 +124,22 @@ struct FloatNoteView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Color.clear.frame(height: FloatNoteView.handle - 8)
+            // 最上面一条：按住拖动；鼠标在小窗上时，右上角浮出 ×，点它收回
+            HStack {
+                Spacer()
+                Button { store.retractSmall(id) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color.white.opacity(0.12)))
+                }
+                .buttonStyle(.plain)
+                .opacity(hover ? 1 : 0)
+            }
+            .frame(height: FloatNoteView.handle)
+            .padding(.top, 4)
+            .padding(.trailing, -4)
             FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
                      lineHeight: 19, charsPerLine: 16, minLines: 1, maxLines: 14)
                 .focused($focus, equals: .snow)
@@ -148,6 +157,7 @@ struct FloatNoteView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
             .stroke(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.8))
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .padding(10)   // 给阴影留地方
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
         .onAppear {
