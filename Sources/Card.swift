@@ -123,7 +123,7 @@ struct CardView: View {
                      lineHeight: 23, charsPerLine: 15, minLines: 2, maxLines: 12)
                 .focused($focus, equals: .snow)
                 .padding(.horizontal, 13)
-                .padding(.top, 18)
+                .padding(.top, 24)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(SnowLedge(seed: Double(note?.seq ?? 3)))

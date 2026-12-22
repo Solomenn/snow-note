@@ -124,7 +124,7 @@ struct NoteTile: View {
             editor($snowDraft, font: Fonts.round(14, .medium), color: Palette.snowInk, height: 96)
                 .focused($focus, equals: .snow)
                 .padding(.horizontal, 9)
-                .padding(.top, 14)
+                .padding(.top, 22)
                 .padding(.bottom, 10)
                 .background(SnowLedge(seed: Double(note.seq)))
         }
