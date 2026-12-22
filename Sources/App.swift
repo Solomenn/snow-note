@@ -337,15 +337,28 @@ final class DropController {
                 let inHeader = p.y <= cardTop && p.y >= cardTop - 44
                     && p.x >= left && p.x <= left + CardView.width - CardView.buttonsWidth   // 右边那几个按钮不算
                 guard inHeader else { return e }
+                // 自己跟着鼠标挪玻璃（系统的 performDrag 不等松手就返回，没法知道最后往哪推了）
                 let wasPinned = self.motion.pinned
-                let start = NSEvent.mouseLocation
-                if !wasPinned { self.togglePin() }
-                self.panel.performDrag(with: e)
-                // 没钉住时按住顶上那一条往上推（推进菜单栏）：收回去，不钉住
+                let start = NSEvent.mouseLocation, origin = self.panel.frame.origin
+                self.panel.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration,
+                                       mode: .eventTracking) { ev, stop in
+                    guard let ev else { return }
+                    if ev.type == .leftMouseUp { stop.pointee = true; return }
+                    let p = NSEvent.mouseLocation
+                    self.panel.setFrameOrigin(NSPoint(x: origin.x + p.x - start.x, y: origin.y + p.y - start.y))
+                }
                 let end = NSEvent.mouseLocation
-                if !wasPinned, end.y - start.y > 30, abs(end.x - start.x) < 120 {
-                    self.togglePin()
-                    self.retract()
+                let dx = end.x - start.x, dy = end.y - start.y
+                if !wasPinned {
+                    if dy > 30 && abs(dx) < 120 {
+                        // 没钉住时往上推（推向菜单栏）：放回原处，收回去
+                        self.panel.setFrameOrigin(origin)
+                        self.retract()
+                    } else if abs(dx) + abs(dy) > 4 {
+                        self.togglePin()   // 拖到了别处：就钉在那里
+                    }
+                } else {
+                    self.savePosition()
                 }
                 return nil
             })
