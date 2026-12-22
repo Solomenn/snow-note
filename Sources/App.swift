@@ -46,12 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         drop = DropController(store: store, openMain: { [weak self] in
             self?.drop.retract()
             self?.showMain()
-        }, newFloat: { [weak self] in
-            // 雪景玻璃上的 +：新建一张空白便签钉到桌面上，光标放进去；没钉住的雪景玻璃先收回去
-            guard let self else { return }
-            if !self.drop.motion.pinned { self.drop.retract() }
-            self.store.newFloatingNote()
-        })
+        }, newFloat: { [weak self] in self?.newSmallNote() })
         updateIcon(nudge: false)
         // 便签每变一次都会到这里；只有"有没有没做完的当前事项"真的变了，才重画图标
         sub = store.objectWillChange.sink { [weak self] _ in
@@ -82,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if CommandLine.arguments.contains("--demo") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggleDrop() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.newSmallNote() }   // 演示：按一次 +
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.showMain() }
         }
     }
@@ -89,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 有当前便签、而且上面写了字，图标上方就飘着三粒雪
     var isLit: Bool { !(store.current?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
     var shownLit: Bool?
+
+    // 雪景玻璃上的 +：新建一张空白便签钉到桌面上，光标放进去；没钉住的雪景玻璃先收回去
+    func newSmallNote() {
+        if !drop.motion.pinned { drop.retract() }
+        store.newFloatingNote()
+    }
 
     func updateIcon(nudge: Bool) {
         let lit = isLit
