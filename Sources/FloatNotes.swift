@@ -153,6 +153,7 @@ struct FloatNoteView: View {
             .padding(.trailing, -4)
             FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
                      lineHeight: 19, charsPerLine: 16, minLines: 1, maxLines: 14)
+                .testSpot("floattext.\(id)")
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)

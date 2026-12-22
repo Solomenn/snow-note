@@ -47,6 +47,13 @@ final class Store: ObservableObject {
     @Published var notes: [Note] = [] { didSet { scheduleSave(); traceChange(oldValue) } }
     // 测试用：设了 traceFile 时，每次有便签的字变了，就把变化和调用栈写进这个文件
     static var traceFile: String?
+    static func trace(_ msg: String) {
+        guard let f = traceFile else { return }
+        let out = "## \(msg)\n" + Thread.callStackSymbols.dropFirst().prefix(8).map { "    " + $0 }.joined(separator: "\n") + "\n"
+        let url = URL(fileURLWithPath: f)
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(out.data(using: .utf8)!); h.closeFile() }
+        else { try? out.write(to: url, atomically: true, encoding: .utf8) }
+    }
     private func traceChange(_ old: [Note]) {
         guard let f = Store.traceFile else { return }
         var out = ""

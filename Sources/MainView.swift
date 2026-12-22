@@ -237,6 +237,8 @@ struct ReorderDrop: DropDelegate {
     }
 }
 
+extension UTType { static let snowNote = UTType(exportedAs: "com.solomenn.snownote.note") }
+
 // 拖动排序：按住便签最上面那一条拖到同一段里的别的便签上，两张换位置
 struct Reorder: ViewModifier {
     let id: UUID
@@ -247,9 +249,14 @@ struct Reorder: ViewModifier {
             .opacity(dragging == id ? 0.4 : 1)
             .onDrag {
                 dragging = id
-                return NSItemProvider(object: id.uuidString as NSString)
+                // 拖的是应用自己的一种数据（不是文字）：松手落在便签的字上时，不会把一串编号塞进字里
+                let p = NSItemProvider()
+                p.registerDataRepresentation(forTypeIdentifier: UTType.snowNote.identifier, visibility: .ownProcess) { done in
+                    done(Data(id.uuidString.utf8), nil); return nil
+                }
+                return p
             }
-            .onDrop(of: [.text], delegate: ReorderDrop(target: id, store: store, dragging: $dragging))
+            .onDrop(of: [.snowNote], delegate: ReorderDrop(target: id, store: store, dragging: $dragging))
     }
 }
 
@@ -288,6 +295,7 @@ struct SmallTile: View {
             .padding(.horizontal, 4)
             FreeText(text: $snowDraft, font: .system(size: 14), color: .white.opacity(0.92),
                      lineHeight: 19, charsPerLine: 17, minLines: 1, maxLines: 10)
+                .testSpot("smalltext.\(note.id)")
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)

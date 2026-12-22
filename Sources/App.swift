@@ -231,6 +231,7 @@ final class DropController {
     var host: NSHostingView<AnyView>!
     private(set) var isShown = false
     private var clickMonitor: Any?
+    private var localClickMonitor: Any?
     private var keyMonitor: Any?
     private var anchor: NSRect = .zero
     private var subs: [AnyCancellable] = []
@@ -311,6 +312,7 @@ final class DropController {
     }
 
     func show(below rect: NSRect, focusTitle: Bool = false) {
+        Store.trace("show")
         anchor = rect
         motion.pull = 0
         motion.drag = 0
@@ -335,8 +337,16 @@ final class DropController {
                 let inHeader = p.y <= cardTop && p.y >= cardTop - 44
                     && p.x >= left && p.x <= left + CardView.width - CardView.buttonsWidth   // 右边那几个按钮不算
                 guard inHeader else { return e }
-                if !self.motion.pinned { self.togglePin() }
+                let wasPinned = self.motion.pinned
+                let start = NSEvent.mouseLocation
+                if !wasPinned { self.togglePin() }
                 self.panel.performDrag(with: e)
+                // 没钉住时按住顶上那一条往上推（推进菜单栏）：收回去，不钉住
+                let end = NSEvent.mouseLocation
+                if !wasPinned, end.y - start.y > 30, abs(end.x - start.x) < 120 {
+                    self.togglePin()
+                    self.retract()
+                }
                 return nil
             })
         }
@@ -383,14 +393,23 @@ final class DropController {
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.retract()
         }
+        // 点到本应用自己的别的窗口（主页、桌面上的小便签）也算点别处
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
+            guard let self else { return e }
+            if let w = e.window, w !== self.panel, !(w.className.contains("StatusBar")) { self.retract() }
+            return e
+        }
     }
 
     private func removeClickMonitor() {
         if let m = clickMonitor { NSEvent.removeMonitor(m) }
         clickMonitor = nil
+        if let m = localClickMonitor { NSEvent.removeMonitor(m) }
+        localClickMonitor = nil
     }
 
     func retract() {
+        Store.trace("retract isShown=\(isShown)")
         guard isShown else { return }
         motion.editing = false
         panel.makeFirstResponder(nil)   // 交出键盘：收回去以后，打的字不会再进这块看不见的玻璃

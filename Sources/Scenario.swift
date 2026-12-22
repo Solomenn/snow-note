@@ -66,7 +66,7 @@ extension AppDelegate {
                 ("02 Enter 三次，再打一行", { for _ in 0..<3 { self.key(36) }; self.type("第五行") }),
                 ("03 点玻璃上，打字", { self.click(self.glassPoint); self.type("天空") }),
                 ("04 点雪上，⌘A 全选，删掉", { self.click(self.snowPoint); self.key(0, flags: .maskCommand); self.key(51) }),
-                ("05 按住雪往上推", { let p = self.snowPoint; self.drag(p, NSPoint(x: p.x, y: p.y + 160)) }),
+                ("05 按住玻璃顶上那一条往上推", { let p = self.headerDragPoint; self.drag(p, NSPoint(x: p.x, y: p.y + 80)) }),
                 ("06 点积雪图标，看玻璃上剩下什么", { self.click(self.menuIcon) }),
                 ("07 移到顶上点 +，什么都不打，点 ×", {
                     self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
@@ -86,12 +86,16 @@ extension AppDelegate {
                 }),
                 ("12 在主页的小便签上改字（点进去，⌘↓ 到末尾，打字）", {
                     guard let id = self.smallID(0) else { return }
-                    let t = self.mainSpot("tile.\(id)"); self.click(NSPoint(x: t.midX, y: t.minY + 30))
+                    self.click(self.center(self.mainSpot("smalltext.\(id)")))
                     self.key(125, flags: .maskCommand); self.type("改")
                 }),
                 ("13 在桌面上的小窗里打字（点进去，⌘↓ 到末尾）", {
                     if let w = self.onMain({ self.floats?.windows.values.first }) {
-                        self.click(self.smallText(w)); self.key(125, flags: .maskCommand); self.type("B")
+                        let p = self.onMain { () -> NSPoint in
+                            guard let r = TestSpots.rects["floattext.\(w.id)"] else { return .zero }
+                            return NSPoint(x: w.panel.frame.minX + r.midX, y: w.panel.frame.maxY - r.midY)
+                        }
+                        self.click(p); self.key(125, flags: .maskCommand); self.type("B")
                     }
                 }),
                 ("14 主页小便签：移上去，点小窗图标关掉桌面上的小窗", {
