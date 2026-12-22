@@ -22,22 +22,29 @@ struct MainView: View {
             .foregroundColor(.white.opacity(0.55))
     }
 
+    private func addButton(_ name: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            KindIcon(name: name, plus: true, size: 13)
+                .foregroundColor(Palette.deep)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(Palette.snowTop))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Text("便签")
                     .font(Fonts.round(26))
                     .foregroundColor(.white.opacity(0.92))
                 Spacer()
-                Button { withAnimation(.easeOut(duration: 0.2)) { store.newSnowNote() } } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Palette.deep)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(Palette.snowTop))
-                }
-                .buttonStyle(.plain)
-                .testSpot("main.plus")
+                // 雪花加号：新建一张主便签，光标在它的雪上；小窗加号：新建一张小便签，开在桌面上
+                addButton("snowflake") { withAnimation(.easeOut(duration: 0.2)) { store.newSnowNote() } }
+                    .testSpot("main.plus")
+                addButton("macwindow") { store.newFloatingNote() }
+                    .testSpot("main.plusSmall")
             }
             .padding(.horizontal, 32)
             .padding(.top, 40)
@@ -85,7 +92,7 @@ struct MainView: View {
             }
             .scrollContentBackground(.hidden)
             // 拖到便签之外的空处松手：也算拖完
-            .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }
+            .onDrop(of: [.snowNote], isTargeted: nil) { _ in dragging = nil; return true }
         }
         .background(
             ZStack {
@@ -276,7 +283,7 @@ struct SmallTile: View {
             HStack(spacing: 12) {
                 Spacer()
                 Button { note.floating.toggle() } label: {
-                    Image(systemName: note.floating ? "macwindow" : "macwindow.badge.plus")
+                    Image(systemName: "macwindow")   // 亮 = 开在桌面上，暗 = 没开
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(.white.opacity(note.floating ? 0.95 : 0.5))
                 }

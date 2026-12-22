@@ -142,7 +142,18 @@ extension AppDelegate {
                     self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
                     self.click(self.pinPoint); usleep(600_000); self.click(self.pinPoint)
                 }),
-                ("24 点 +，打字，0.1 秒后就退出", {
+                ("24 玻璃上点雪花加号，打字", {
+                    self.click(self.snowPoint); usleep(300_000); self.type("旧")
+                    self.move(self.headerPoint); usleep(400_000); self.click(self.snowPlusPoint); usleep(500_000); self.type("丙")
+                }),
+                ("25 主页点小窗加号，打字", { self.click(self.center(self.mainSpot("main.plusSmall"))); usleep(900_000); self.type("丁") }),
+                ("26 主页把第一张雪景便签拖到空白处松手", {
+                    guard let id = self.onMain({ self.store.currentID }) else { return }
+                    let a = self.mainSpot("tile.\(id)"), f = self.onMain { self.mainWindow!.frame }
+                    self.drag(NSPoint(x: a.minX + 40, y: a.maxY - 14), NSPoint(x: f.maxX - 60, y: f.minY + 40), slow: true)
+                }),
+                ("27 点积雪图标、点小窗加号，打字，0.1 秒后就退出", {
+                    self.click(self.menuIcon); usleep(900_000)
                     self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
                     self.type("最后一句"); usleep(100_000)
                     DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -211,6 +222,7 @@ extension AppDelegate {
     var headerPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 60, y: cardTop - 25) }
     var headerDragPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - 20) }
     var plusPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 92, y: cardTop - 25) }
+    var snowPlusPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 124, y: cardTop - 25) }
     var pinPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 60, y: cardTop - 25) }
     var gridPoint: NSPoint { NSPoint(x: cardLeft + CardView.width - 28, y: cardTop - 25) }
     var glassPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - 58) }
@@ -239,7 +251,9 @@ extension AppDelegate {
     // ---- 鼠标、键盘（系统事件坐标原点在主屏幕左上角）----
     private func cg(_ p: NSPoint) -> CGPoint { CGPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y) }
     private func post(_ t: CGEventType, _ p: NSPoint, _ b: CGMouseButton = .left) {
-        CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: cg(p), mouseButton: b)?.post(tap: .cghidEventTap)
+        let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: cg(p), mouseButton: b)
+        e?.flags = []   // 不带 ⌘ 等：否则发过 ⌘ 快捷键之后，系统会当成 ⌘ 还按着
+        e?.post(tap: .cghidEventTap)
     }
     func move(_ p: NSPoint) { post(.mouseMoved, p) }
     func click(_ p: NSPoint) { post(.mouseMoved, p); usleep(120_000); post(.leftMouseDown, p); usleep(70_000); post(.leftMouseUp, p) }
@@ -267,6 +281,7 @@ extension AppDelegate {
             var u = Array(String(ch).utf16)
             for down in [true, false] {
                 let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+                e?.flags = []
                 e?.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
                 e?.post(tap: .cghidEventTap)
             }

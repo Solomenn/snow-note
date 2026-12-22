@@ -51,7 +51,7 @@ defaults delete com.solomenn.snownote 2>/dev/null || true
 mkdir -p shots/scenario_b
 ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario3 "$PWD/shots/scenario_b" &
 PID=$!
-for i in $(seq 1 100); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+for i in $(seq 1 160); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 sleep 1
 ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario4 "$PWD/shots/scenario_b" &

@@ -86,9 +86,9 @@ struct CardView: View {
     @FocusState private var focus: CardField?
 
     static let width: CGFloat = 300
-    // 右上角三个按钮（+、📌、四方格）连同右边距一共占的宽度：右边距 16 + 3 个 24 宽的按钮 + 2 个 8 的间隔 = 104，再多留 12。
+    // 右上角四个按钮（雪花加号、小窗加号、📌、四方格）连同右边距一共占的宽度：右边距 16 + 4 个 24 宽的按钮 + 3 个 8 的间隔 = 136，再多留 12。
     // 最上面那一条里，这块宽度以内是按钮，不算"按住拖动玻璃"的地方
-    static let buttonsWidth: CGFloat = 116
+    static let buttonsWidth: CGFloat = 148
 
     init(store: Store, motion: DropMotion, onOpenMain: @escaping () -> Void, onTogglePin: @escaping () -> Void = {},
          onNewFloat: @escaping () -> Void = {},
@@ -109,10 +109,11 @@ struct CardView: View {
     var body: some View {
         let note = store.current
         VStack(alignment: .leading, spacing: 0) {
-            // 顶上三个按钮平时藏着；鼠标移到玻璃顶上这一条时才浮出来，移开又淡出
+            // 顶上四个按钮平时藏着；鼠标移到玻璃顶上这一条时才浮出来，移开又淡出
             HStack(spacing: 8) {
                 Spacer()
-                GlassIcon(name: "plus", action: onNewFloat)   // 在桌面上开一张新的小便签
+                GlassIcon(name: "snowflake", plus: true, action: newSnow)      // 新建一张主便签，直接换到这块玻璃上
+                GlassIcon(name: "macwindow", plus: true, action: onNewFloat)   // 新建一张小便签，开在桌面上
                 GlassIcon(name: motion.pinned ? "pin.fill" : "pin", action: onTogglePin)
                 GlassIcon(name: "square.grid.2x2", action: onOpenMain)
             }
@@ -151,14 +152,21 @@ struct CardView: View {
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .onChange(of: store.current) { _, n in reload(n) }
         .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in commitNow() }
-        .onChange(of: snowText) { _, t in if t != store.current?.text { dirty = true; commitSoon() } }
-        .onChange(of: skyText) { _, t in if t != store.current?.sky { dirty = true; commitSoon() } }
+        .onChange(of: snowText) { _, t in if t != store.current?.text ?? "" { dirty = true; commitSoon() } }
+        .onChange(of: skyText) { _, t in if t != store.current?.sky ?? "" { dirty = true; commitSoon() } }
         .onChange(of: focus) { _, f in
             motion.editing = (f != nil)
             if f == nil { commitNow() }
         }
         .onChange(of: motion.editing) { _, now in if !now { focus = nil } }
         .onChange(of: motion.focusTick) { _, _ in focus = .snow }
+    }
+
+    // 雪花加号：先把正在写的这张存好（它留在主页里），玻璃换成空白的，光标放在雪上；写了字才真的多出一张便签。
+    private func newSnow() {
+        commitNow()
+        store.currentID = nil
+        focus = .snow
     }
 
     // 便签在别处被改了（主页、换了挂在菜单栏的便签）：没在打字时，把新内容拿过来。
@@ -240,13 +248,32 @@ struct FreeText: View {
     }
 }
 
+// 图标；plus 为 true 时右下角带一个小加号，表示"新建一张这种便签"：雪花 = 主便签，小窗 = 小便签
+struct KindIcon: View {
+    let name: String
+    var plus = false
+    var size: CGFloat
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: plus ? size * 0.92 : size, weight: .semibold))
+            .offset(x: plus ? -size * 0.2 : 0, y: plus ? -size * 0.12 : 0)
+            .overlay(alignment: .bottomTrailing) {
+                if plus {
+                    Image(systemName: "plus")
+                        .font(.system(size: size * 0.62, weight: .heavy))
+                        .offset(x: size * 0.42, y: size * 0.3)
+                }
+            }
+    }
+}
+
 struct GlassIcon: View {
     let name: String
+    var plus = false
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: 10.5, weight: .semibold))
+            KindIcon(name: name, plus: plus, size: 10.5)
                 .foregroundColor(.white.opacity(0.78))
                 .frame(width: 24, height: 24)
                 .background(Circle().fill(Color.white.opacity(0.08)))
