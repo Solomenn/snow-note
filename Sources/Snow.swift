@@ -105,34 +105,32 @@ struct SnowLedgeShape: Shape {
     }
 }
 
-// 一道积雪，照桌面底部那道真雪的样子画：
-// 底色上亮下暗；顶边柔、略虚；顶边下面一条更亮的受光带；表面撒满细雪粒和零星亮点。
+// 一道积雪，照参考照片底部那道雪画：
+// 颜色是灰白，上面亮、往下略暗；顶边几乎是平的，而且是虚的（景深）；表面是很细很密的颗粒，没有亮闪闪的大点。
 struct SnowLedge: View {
     var seed: Double = 1
     var body: some View {
-        let shape = SnowLedgeShape(seed: seed, bump: 3.5)
+        let shape = SnowLedgeShape(seed: seed, bump: 1.6)
         ZStack {
             shape.fill(LinearGradient(stops: [
-                .init(color: Color(hex: 0xEDECE8), location: 0),
-                .init(color: Color(hex: 0xE2E1DC), location: 0.35),
-                .init(color: Color(hex: 0xCFD0CA), location: 1),
+                .init(color: Color(hex: 0xE6E6E3), location: 0),
+                .init(color: Color(hex: 0xDCDCD9), location: 0.25),
+                .init(color: Color(hex: 0xC9CAC6), location: 1),
             ], startPoint: .top, endPoint: .bottom))
             SnowSpeckles(seed: UInt64(seed * 1000) &+ 17)
                 .clipShape(shape)
-            shape.stroke(Color.white.opacity(0.9), lineWidth: 3)
-                .blur(radius: 2)
-                .clipShape(shape)
         }
-        .compositingGroup()
-        .blur(radius: 0.35)
-        .overlay(
-            shape.stroke(Color(hex: 0xEDECE8).opacity(0.6), lineWidth: 1.2)
-                .blur(radius: 1.2)
+        // 顶边虚化：最上面 5 点从透明渐变到不透明，像照片里对不上焦的雪沿
+        .mask(
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 5)
+                Color.black
+            }
         )
     }
 }
 
-// 雪面上的颗粒：大量很小的白点和灰点，外加几颗稍亮的雪粒。位置由 seed 决定，每次画都一样。
+// 雪面上的颗粒：很多很小、很淡的亮点和暗点，混在一起像雪的质地。位置由 seed 决定，每次画都一样。
 struct SnowSpeckles: View {
     let seed: UInt64
     var body: some View {
@@ -142,20 +140,14 @@ struct SnowSpeckles: View {
                 s = s &* 6364136223846793005 &+ 1442695040888963407
                 return CGFloat(Double(s >> 11) / Double(UInt64(1) << 53))
             }
-            let n = Int(size.width * size.height / 9)
+            let n = Int(size.width * size.height / 4)
             for _ in 0..<n {
                 let x = rnd() * size.width, y = rnd() * size.height
-                let r = 0.25 + rnd() * 0.45
-                let light = rnd() < 0.55
-                let a = 0.25 + rnd() * 0.45
+                let r = 0.3 + rnd() * 0.35
+                let light = rnd() < 0.5
+                let a = 0.12 + rnd() * 0.22
                 g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
-                       with: .color(light ? Color.white.opacity(a) : Color(hex: 0x9C9E97).opacity(a * 0.6)))
-            }
-            for _ in 0..<Int(size.width / 14) {
-                let x = rnd() * size.width, y = rnd() * size.height * 0.7
-                let r = 0.7 + rnd() * 0.6
-                g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
-                       with: .color(.white))
+                       with: .color(light ? Color.white.opacity(a) : Color(hex: 0x8F918B).opacity(a)))
             }
         }
         .allowsHitTesting(false)
@@ -181,11 +173,11 @@ struct Engraved: View {
     }
 }
 
-// 磨砂玻璃：透出桌面，再压暗成桌面那种炭灰绿。
+// 磨砂玻璃：后面的桌面被模糊后透过来，上面只压一层很淡的炭灰绿。
 struct VisualEffect: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
-        v.material = .hudWindow
+        v.material = .underWindowBackground   // 透得最多的一种磨砂：后面的桌面被模糊后透过来
         v.blendingMode = .behindWindow
         v.state = .active
         v.appearance = NSAppearance(named: .darkAqua)
@@ -200,10 +192,10 @@ struct FakeWallpaper: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(hex: 0x222622)
-                ForEach(0..<7, id: \.self) { i in
-                    let fx = [0.15, 0.55, 0.8, 0.35, 0.65, 0.9, 0.25][i]
-                    let fy = [0.3, 0.15, 0.45, 0.7, 0.75, 0.2, 0.95][i]
+                Color(hex: 0x1F231F)
+                ForEach(0..<9, id: \.self) { i in
+                    let fx = [0.15, 0.55, 0.8, 0.35, 0.65, 0.9, 0.25, 0.5, 0.72][i]
+                    let fy = [0.3, 0.15, 0.45, 0.7, 0.75, 0.2, 0.95, 0.55, 0.9][i]
                     let d = max(geo.size.width, geo.size.height) * 0.45
                     Ellipse()
                         .fill(RadialGradient(colors: [Palette.moss.opacity(0.55), Palette.moss.opacity(0)],

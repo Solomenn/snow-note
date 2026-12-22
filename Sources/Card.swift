@@ -133,7 +133,10 @@ struct CardView: View {
         .frame(width: Self.width)
         .background(background)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+        // 玻璃边缘一道很细的亮边：上沿亮，往下渐暗
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .stroke(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.8))
         .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
         .onChange(of: store.current) { _, n in reload(n) }
         .onChange(of: snowText) { _, _ in commitSoon() }
@@ -178,10 +181,18 @@ struct CardView: View {
 
     private var background: some View {
         ZStack {
-            if glass { VisualEffect() }
-            Palette.deep.opacity(glass ? 0.55 : 0.72)
+            if glass {
+                VisualEffect()
+                Palette.deep.opacity(0.18)
+            } else {
+                // 截图时没有真的桌面可透：拿同色调的假桌面模糊一下，当作透过来的样子
+                FakeWallpaper().blur(radius: 18)
+                Palette.deep.opacity(0.18)
+            }
+            // 玻璃顶上一层极淡的反光
+            LinearGradient(colors: [.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)
             SnowField(count: 36, time: time, paused: paused)
-            GrainOverlay(opacity: 0.035)
+            GrainOverlay(opacity: 0.03)
         }
     }
 

@@ -20,6 +20,8 @@ jobs:
         run: ./build/SnowNote.app/Contents/MacOS/SnowNote --snapshot shots
       - name: Launch test
         run: |
+          osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$PWD/shots/wallpaper.png\"" || true
+          sleep 1
           ./build/SnowNote.app/Contents/MacOS/SnowNote --demo &
           PID=$!
           sleep 4

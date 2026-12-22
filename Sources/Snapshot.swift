@@ -45,6 +45,10 @@ enum Snapshot {
         drop("drop_empty.png", time: 6)
         store.currentID = store.notes[0].id
 
+        // 测试机的桌面图：一张同色调的假雪松背景，启动测试前设成桌面，好看到玻璃真正透出来的样子
+        render(FakeWallpaper(time: 1), size: NSSize(width: 1440, height: 900),
+               to: out.appendingPathComponent("wallpaper.png"))
+
         render(MainView(store: store, glass: false, time: 2).environment(\.colorScheme, .dark),
                size: NSSize(width: 880, height: 620),
                to: out.appendingPathComponent("main.png"))

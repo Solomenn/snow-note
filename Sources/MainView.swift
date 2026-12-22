@@ -66,7 +66,7 @@ struct MainView: View {
         .background(
             ZStack {
                 if glass { VisualEffect() } else { FakeWallpaper(time: time ?? 0) }
-                Palette.deep.opacity(glass ? 0.5 : 0.45)
+                Palette.deep.opacity(glass ? 0.22 : 0.3)
                 SnowField(count: 80, time: time, paused: !visibility.visible)
                 GrainOverlay(opacity: 0.03)
             }
@@ -128,10 +128,17 @@ struct NoteTile: View {
                 .padding(.bottom, 10)
                 .background(SnowLedge(seed: Double(note.seq)))
         }
-        .background(Color.white.opacity(hover ? 0.09 : 0.06))
+        .background(
+            ZStack {
+                Color.white.opacity(hover ? 0.1 : 0.07)
+                LinearGradient(colors: [.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)
+            }
+        )
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .stroke(Color.white.opacity(isCurrent ? 0.35 : 0.1), lineWidth: isCurrent ? 1 : 0.5))
+            .stroke(LinearGradient(colors: [.white.opacity(isCurrent ? 0.55 : 0.3), .white.opacity(isCurrent ? 0.2 : 0.06)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: isCurrent ? 1.2 : 0.8))
         .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onAppear { snowDraft = note.text; skyDraft = note.sky }
