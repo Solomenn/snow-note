@@ -77,7 +77,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if CommandLine.arguments.contains("--demo") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggleDrop() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.drop.clickPlusForDemo() }   // 演示：用鼠标真的点一次 +
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.drop.hoverHeaderForDemo() }  // 演示：鼠标移到玻璃顶上
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.drop.clickPlusForDemo() }      // 演示：用鼠标真的点一次 +
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.showMain() }
         }
     }
@@ -336,6 +337,15 @@ final class DropController {
                 return e
             })
         }
+    }
+
+    // 演示用：把鼠标移到玻璃顶上那一条（三个按钮所在的地方）
+    func hoverHeaderForDemo() {
+        let x = panel.frame.minX + DropView.margin + CardView.width - 60
+        let y = panel.frame.maxY - 6 - 25
+        let screenH = NSScreen.screens.first?.frame.height ?? 0
+        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: x, y: screenH - y),
+                mouseButton: .left)?.post(tap: .cghidEventTap)
     }
 
     // 演示用：算出 + 按钮在屏幕上的位置，用系统鼠标事件真的点一下（按下、松开）

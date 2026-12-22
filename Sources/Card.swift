@@ -81,6 +81,7 @@ struct CardView: View {
     @State private var skyText: String
     @State private var noteID: UUID?
     @State private var pending: DispatchWorkItem?
+    @State private var headerHover = false
     @FocusState private var focus: CardField?
 
     static let width: CGFloat = 300
@@ -107,14 +108,18 @@ struct CardView: View {
     var body: some View {
         let note = store.current
         VStack(alignment: .leading, spacing: 0) {
+            // 顶上三个按钮平时藏着；鼠标移到玻璃顶上这一条时才浮出来，移开又淡出
             HStack(spacing: 8) {
                 Spacer()
                 GlassIcon(name: "plus", action: onNewFloat)   // 在桌面上开一张新的小便签
                 GlassIcon(name: motion.pinned ? "pin.fill" : "pin", action: onTogglePin)
                 GlassIcon(name: "square.grid.2x2", action: onOpenMain)
             }
+            .opacity(headerHover ? 1 : 0)
             .padding(.horizontal, 16)
             .padding(.top, 13)
+            .contentShape(Rectangle())
+            .onHover { h in withAnimation(.easeOut(duration: h ? 0.15 : 0.35)) { headerHover = h } }
 
             // 玻璃上的字
             FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(0.88),
