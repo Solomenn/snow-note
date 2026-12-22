@@ -47,7 +47,7 @@ jobs:
   # macos-26 排不到机器时（GitHub 等 15 分钟后会取消任务，编译任务一步都没跑），这台 Linux 机器再排一次，最多排 8 次。
   requeue:
     needs: build
-    if: always() && needs.build.result != 'success'
+    if: always() && needs.build.result == 'failure'
     runs-on: ubuntu-latest
     steps:
       - name: 再排一次
