@@ -182,8 +182,7 @@ struct CardView: View {
     private var background: some View {
         ZStack {
             if glass {
-                VisualEffect()
-                Palette.deep.opacity(0.18)
+                VisualEffect(cornerRadius: 14)
             } else {
                 // 截图时没有真的桌面可透：拿同色调的假桌面模糊一下，当作透过来的样子
                 FakeWallpaper().blur(radius: 18)

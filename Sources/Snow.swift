@@ -173,17 +173,28 @@ struct Engraved: View {
     }
 }
 
-// 磨砂玻璃：后面的桌面被模糊后透过来，上面只压一层很淡的炭灰绿。
+// 磨砂玻璃：后面的桌面被模糊后透过来。
+// macOS 26 起用系统的新玻璃（NSGlassEffectView，真正透明的磨砂）；更老的系统退回 NSVisualEffectView。
 struct VisualEffect: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
+    var cornerRadius: CGFloat = 0
+
+    func makeNSView(context: Context) -> NSView {
+        if #available(macOS 26.0, *) {
+            let g = NSGlassEffectView()
+            g.style = .regular
+            g.cornerRadius = cornerRadius
+            g.tintColor = NSColor(red: 0.13, green: 0.15, blue: 0.13, alpha: 0.18)   // 一点点炭灰绿
+            return g
+        }
         let v = NSVisualEffectView()
-        v.material = .underWindowBackground   // 透得最多的一种磨砂：后面的桌面被模糊后透过来
+        v.material = .underWindowBackground
         v.blendingMode = .behindWindow
         v.state = .active
         v.appearance = NSAppearance(named: .darkAqua)
         return v
     }
-    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
+
+    func updateNSView(_ v: NSView, context: Context) {}
 }
 
 // 截图时没有真的桌面可透，用一张同色调的假桌面代替：虚焦的雪松影子 + 飘雪。
