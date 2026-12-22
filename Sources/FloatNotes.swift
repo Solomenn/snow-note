@@ -64,7 +64,7 @@ final class FloatNoteWindow {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isMovable = true
         panel.hidesOnDeactivate = false
-        host = NSHostingView(rootView: AnyView(FloatNoteView(store: store, id: id).environment(\.colorScheme, .dark)))
+        host = FirstClickHostingView(rootView: AnyView(FloatNoteView(store: store, id: id).environment(\.colorScheme, .dark)))
         panel.contentView = host
 
         // 位置：便签里记过就放回原处；没记过就从屏幕中间往右下错开一点（按已经钉着的张数错开）

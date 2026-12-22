@@ -170,7 +170,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.backgroundColor = .clear
             w.isOpaque = false
             w.appearance = NSAppearance(named: .darkAqua)
-            w.contentView = NSHostingView(rootView: MainView(store: store, visibility: mainVisible)
+            w.contentView = FirstClickHostingView(rootView: MainView(store: store, visibility: mainVisible)
                 .environment(\.colorScheme, .dark))
             // 窗口被别的窗口完全挡住、缩进程序坞或关掉时，macOS 会把 occlusionState 里的 .visible 去掉，雪就停下
             NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
@@ -268,7 +268,7 @@ final class DropController {
                             onTogglePin: { [weak self] in self?.togglePin() },
                             onNewFloat: newFloat)
             .environment(\.colorScheme, .dark)
-        host = NSHostingView(rootView: AnyView(root))
+        host = FirstClickHostingView(rootView: AnyView(root))
         panel.contentView = host
 
         // 便签变了时重新量玻璃的高度；只在玻璃显示时量，连续变化只量最后一次
@@ -485,4 +485,10 @@ final class HotKey {
         let id = EventHotKeyID(signature: OSType(0x534E_4F57), id: 1)
         RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
     }
+}
+
+// 应用平时挂在菜单栏、不在前台。macOS 对不在前台的窗口，默认把第一下点击只当成"叫醒窗口"，按钮不会被按到。
+// 这个视图让第一下点击就直接生效：点 +、雪花、×、主页的 + 都是一下就行。
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
