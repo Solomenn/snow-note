@@ -15,6 +15,13 @@ struct MainView: View {
     @State private var dragging: UUID?
     private let cols = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 22, alignment: .top)]
 
+    // 段头：只有一个图标
+    private func sectionIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundColor(.white.opacity(0.55))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -35,24 +42,38 @@ struct MainView: View {
             .padding(.top, 40)
             .padding(.bottom, 20)
 
+            // 两段：上面是雪景便签（雪景玻璃上显示的那张排第一），下面是小便签（开在桌面上的排前面）。
+            // 空白的便签不显示，写了字才出现；雪景玻璃上那张即使空着也显示。
+            let snowNotes = store.notes.filter { !$0.small && (!$0.isBlank || $0.id == store.currentID) }
+                .sorted { a, b in a.id == store.currentID && b.id != store.currentID }
+            let smallNotes = store.notes.filter { $0.small && !$0.isBlank }
+                .sorted { a, b in a.floating && !b.floating }
             ScrollView {
-                LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
-                    ForEach(store.notes) { note in
-                        NoteTile(
-                            note: store.binding(note.id),
-                            isCurrent: store.currentID == note.id,
-                            setCurrent: {
-                                withAnimation(.easeInOut(duration: 0.3)) { store.currentID = note.id }
-                            },
-                            delete: { withAnimation { store.delete(note.id) } }
-                        )
-                        // 按住便签（编号那一行或空白边缘）拖到别的便签上，两张换位置
-                        .opacity(dragging == note.id ? 0.4 : 1)
-                        .onDrag {
-                            dragging = note.id
-                            return NSItemProvider(object: note.id.uuidString as NSString)
+                VStack(alignment: .leading, spacing: 18) {
+                    sectionIcon("snowflake")
+                    LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
+                        ForEach(snowNotes) { note in
+                            NoteTile(
+                                note: store.binding(note.id),
+                                isCurrent: store.currentID == note.id,
+                                setCurrent: {
+                                    withAnimation(.easeInOut(duration: 0.3)) { store.currentID = note.id }
+                                },
+                                delete: { withAnimation { store.delete(note.id) } }
+                            )
+                            .modifier(Reorder(id: note.id, store: store, dragging: $dragging))
                         }
-                        .onDrop(of: [.text], delegate: ReorderDrop(target: note.id, store: store, dragging: $dragging))
+                    }
+                    if !smallNotes.isEmpty {
+                        Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1).padding(.vertical, 8)
+                        sectionIcon("macwindow")
+                        LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
+                            ForEach(smallNotes) { note in
+                                SmallTile(note: store.binding(note.id),
+                                          delete: { withAnimation { store.delete(note.id) } })
+                                    .modifier(Reorder(id: note.id, store: store, dragging: $dragging))
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 32)
@@ -101,16 +122,6 @@ struct NoteTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(isCurrent || hover ? 1 : 0)
-
-                // 小窗图标：把这张开成桌面上的小便签（浮成一块磨砂透明小窗）；开着时图标是亮的，再点一次收回。
-                // 和雪景玻璃上的 + 是同一类图标；📌 只用在雪景玻璃上，表示把玻璃自己固定住
-                Button { note.floating.toggle() } label: {
-                    Image(systemName: note.floating ? "macwindow" : "macwindow.badge.plus")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white.opacity(note.floating ? 0.95 : 0.5))
-                }
-                .buttonStyle(.plain)
-                .opacity(note.floating || hover ? 1 : 0)
 
                 Button(action: delete) {
                     Image(systemName: "trash")
@@ -203,5 +214,99 @@ struct ReorderDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         dragging = nil
         return true
+    }
+}
+
+// 拖动排序：按住便签最上面那一条拖到同一段里的别的便签上，两张换位置
+struct Reorder: ViewModifier {
+    let id: UUID
+    let store: Store
+    @Binding var dragging: UUID?
+    func body(content: Content) -> some View {
+        content
+            .opacity(dragging == id ? 0.4 : 1)
+            .onDrag {
+                dragging = id
+                return NSItemProvider(object: id.uuidString as NSString)
+            }
+            .onDrop(of: [.text], delegate: ReorderDrop(target: id, store: store, dragging: $dragging))
+    }
+}
+
+// 主页上的一张小便签：和桌面上的小便签一个样子——整块磨砂透明，没有雪；
+// 上面小一点的是玻璃上的字，下面大一点的是另一块字，都能直接改。
+// 右上角两个图标：小窗（在桌面上打开 / 收回，开着时是亮的）、垃圾桶（删除）。
+struct SmallTile: View {
+    @Binding var note: Note
+    let delete: () -> Void
+    @State private var hover = false
+    @State private var skyDraft = ""
+    @State private var snowDraft = ""
+    @State private var pending: DispatchWorkItem?
+    @FocusState private var focus: CardField?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                Spacer()
+                Button { note.floating.toggle() } label: {
+                    Image(systemName: note.floating ? "macwindow" : "macwindow.badge.plus")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(note.floating ? 0.95 : 0.5))
+                }
+                .buttonStyle(.plain)
+                .opacity(note.floating || hover ? 1 : 0)
+                Button(action: delete) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+                .buttonStyle(.plain)
+                .opacity(hover ? 1 : 0)
+            }
+            .padding(.horizontal, 4)
+            FreeText(text: $skyDraft, font: .system(size: 12.5), color: .white.opacity(0.75),
+                     lineHeight: 17, charsPerLine: 19, minLines: 1, maxLines: 6)
+                .focused($focus, equals: .sky)
+            FreeText(text: $snowDraft, font: Fonts.round(15, .medium), color: .white.opacity(0.95),
+                     lineHeight: 21, charsPerLine: 15, minLines: 1, maxLines: 8)
+                .focused($focus, equals: .snow)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .background(
+            ZStack {
+                Color.white.opacity(hover ? 0.1 : 0.07)
+                LinearGradient(colors: [.white.opacity(0.06), .clear], startPoint: .top, endPoint: .center)
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .stroke(LinearGradient(colors: [.white.opacity(note.floating ? 0.5 : 0.3), .white.opacity(0.06)],
+                                   startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .onAppear { skyDraft = note.sky; snowDraft = note.text }
+        .onChange(of: skyDraft) { _, _ in commitSoon() }
+        .onChange(of: snowDraft) { _, _ in commitSoon() }
+        .onChange(of: note) { _, n in
+            guard focus == nil else { return }
+            if n.text != snowDraft { snowDraft = n.text }
+            if n.sky != skyDraft { skyDraft = n.sky }
+        }
+    }
+
+    private func commitSoon() {
+        pending?.cancel()
+        let s = snowDraft, k = skyDraft
+        let w = DispatchWorkItem {
+            if note.text != s || note.sky != k {
+                note.text = s
+                note.sky = k
+            }
+        }
+        pending = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
     }
 }

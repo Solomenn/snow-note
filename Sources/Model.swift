@@ -11,9 +11,13 @@ struct Note: Identifiable, Codable, Equatable {
     var color: Int = 0
     var done = false          // 旧版本留下的字段，现在不用；留着是为了能读旧的 notes.json
     var created = Date()
-    var floating = false      // 是否钉在桌面上：钉着时以一块磨砂透明小窗浮在最上层
+    var small = false         // 是不是小便签（用 + 开出来的、整块磨砂透明、没有雪）；false 就是雪景便签
+    var floating = false      // 小便签现在是否开在桌面上：开着时以一块磨砂透明小窗浮在最上层
     var fx: Double? = nil     // 浮着的小窗左上角在屏幕上的位置（x, y）；还没放过就是 nil
     var fy: Double? = nil
+
+    // 两块字都是空的
+    var isBlank: Bool { (text + sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var title: String {
         text.components(separatedBy: "\n").first ?? ""
@@ -32,6 +36,7 @@ extension Note {
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         created = try c.decodeIfPresent(Date.self, forKey: .created) ?? Date()
         floating = try c.decodeIfPresent(Bool.self, forKey: .floating) ?? false
+        small = try c.decodeIfPresent(Bool.self, forKey: .small) ?? floating   // 旧数据里开在桌面上的，就当作小便签
         fx = try c.decodeIfPresent(Double.self, forKey: .fx)
         fy = try c.decodeIfPresent(Double.self, forKey: .fy)
     }
@@ -68,7 +73,7 @@ final class Store: ObservableObject {
     private func loadDemo() {
         notes = [
             Note(seq: 7, text: "写完这周的周报\n晚饭前发出去", sky: "实验数字在 results 文件夹\n图用上周那三张"),
-            Note(seq: 6, text: "周五下午三点 组会", sky: "带上电脑和转接头", floating: true),
+            Note(seq: 6, text: "周五下午三点 组会", sky: "带上电脑和转接头", small: true, floating: true),
             Note(seq: 5, text: "买牛奶、鸡蛋、一把新伞"),
             Note(seq: 4, text: "想读的书\n一本讲排版的，一本讲概率的"),
             Note(seq: 3, text: "给家里打个电话"),
@@ -124,7 +129,10 @@ final class Store: ObservableObject {
     // 新建一张空白便签，直接钉到桌面上（不挂到菜单栏）
     func newFloatingNote() {
         let id = add()
-        if let i = notes.firstIndex(where: { $0.id == id }) { notes[i].floating = true }
+        if let i = notes.firstIndex(where: { $0.id == id }) {
+            notes[i].small = true
+            notes[i].floating = true
+        }
         pendingFocus = id
     }
 
