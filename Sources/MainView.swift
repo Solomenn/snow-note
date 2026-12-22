@@ -58,7 +58,7 @@ struct MainView: View {
                 if glass { VisualEffect() } else { FakeWallpaper(time: time ?? 0) }
                 Palette.deep.opacity(glass ? 0.5 : 0.45)
                 SnowField(count: 80, time: time)
-                GrainOverlay(opacity: 0.07)
+                GrainOverlay(opacity: 0.03)
             }
             .ignoresSafeArea()
         )

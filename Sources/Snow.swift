@@ -77,7 +77,6 @@ struct GrainOverlay: View {
         Image(nsImage: Grain.image)
             .resizable(resizingMode: .tile)
             .opacity(opacity)
-            .blendMode(.overlay)
             .allowsHitTesting(false)
     }
 }
@@ -113,7 +112,7 @@ struct SnowLedge: View {
         ZStack {
             shape.fill(LinearGradient(colors: [Palette.snowTop, Palette.snowBottom],
                                       startPoint: .top, endPoint: .bottom))
-            GrainOverlay(opacity: 0.45).clipShape(shape)
+            GrainOverlay(opacity: 0.07).clipShape(shape)
             shape.stroke(Color.white.opacity(0.7), lineWidth: 1).clipShape(shape)
         }
         .shadow(color: .black.opacity(0.25), radius: 4, y: -1)
@@ -170,7 +169,7 @@ struct FakeWallpaper: View {
                         .position(x: geo.size.width * fx, y: geo.size.height * fy)
                 }
                 SnowField(count: 140, time: time)
-                GrainOverlay(opacity: 0.12)
+                GrainOverlay(opacity: 0.05)
             }
         }
     }

@@ -144,7 +144,7 @@ struct CardView: View {
             if glass { VisualEffect() }
             Palette.deep.opacity(glass ? 0.55 : 0.72)
             SnowField(count: 36, time: time, paused: paused)
-            GrainOverlay(opacity: 0.08)
+            GrainOverlay(opacity: 0.035)
         }
     }
 

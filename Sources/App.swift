@@ -262,7 +262,7 @@ final class DropController {
     }
 }
 
-// 菜单栏图标：一道窄窄的台面，上面堆着一道雪，头顶飘着三粒雪。
+// 菜单栏图标：一块厚台面，上面铺着一层雪，头顶飘着三粒雪。
 // lit = 有没做完的当前事项时，雪面上有一道写字的划痕；nudge = 刚被点了一下，三粒雪往下落一点。
 enum Icon {
     static func make(lit: Bool, nudge: Bool) -> NSImage {
@@ -275,20 +275,26 @@ enum Icon {
             NSBezierPath(ovalIn: NSRect(x: 9.6, y: 0.2 + d, width: 1.4, height: 1.4)).fill()
             NSBezierPath(ovalIn: NSRect(x: 14.2, y: 2.4 + d, width: 1.6, height: 1.6)).fill()
 
+            // 台面：一块厚木板
+            NSBezierPath(roundedRect: NSRect(x: 1.6, y: 12, width: 14.8, height: 3.2), xRadius: 0.6, yRadius: 0.6).fill()
+
+            // 雪：铺在台面上，顶边高低不平，两头比台面宽一点、往下垂
             let snow = NSBezierPath()
-            snow.move(to: NSPoint(x: 0.5, y: 11.6))
-            snow.curve(to: NSPoint(x: 9, y: 6.8), controlPoint1: NSPoint(x: 0.8, y: 8.2), controlPoint2: NSPoint(x: 4.2, y: 6.8))
-            snow.curve(to: NSPoint(x: 17.5, y: 11.6), controlPoint1: NSPoint(x: 13.8, y: 6.8), controlPoint2: NSPoint(x: 17.2, y: 8.2))
+            snow.move(to: NSPoint(x: 0.6, y: 11.4))
+            snow.curve(to: NSPoint(x: 2.6, y: 8.0), controlPoint1: NSPoint(x: 0.3, y: 9.6), controlPoint2: NSPoint(x: 1.2, y: 8.2))
+            snow.curve(to: NSPoint(x: 7.0, y: 7.2), controlPoint1: NSPoint(x: 4.0, y: 7.6), controlPoint2: NSPoint(x: 5.4, y: 7.0))
+            snow.curve(to: NSPoint(x: 11.6, y: 7.6), controlPoint1: NSPoint(x: 8.8, y: 7.5), controlPoint2: NSPoint(x: 10.0, y: 7.9))
+            snow.curve(to: NSPoint(x: 15.6, y: 8.1), controlPoint1: NSPoint(x: 13.2, y: 7.2), controlPoint2: NSPoint(x: 14.6, y: 7.6))
+            snow.curve(to: NSPoint(x: 17.4, y: 11.4), controlPoint1: NSPoint(x: 16.8, y: 8.6), controlPoint2: NSPoint(x: 17.7, y: 9.8))
+            snow.line(to: NSPoint(x: 0.6, y: 11.4))
             snow.close()
             snow.fill()
-
-            NSRect(x: 1.5, y: 12.4, width: 15, height: 1.4).fill()
 
             if lit {
                 NSGraphicsContext.current?.compositingOperation = .clear
                 let scratch = NSBezierPath()
-                scratch.move(to: NSPoint(x: 5.2, y: 9.6))
-                scratch.curve(to: NSPoint(x: 12.8, y: 9.2), controlPoint1: NSPoint(x: 7.4, y: 8.2), controlPoint2: NSPoint(x: 10.6, y: 10.6))
+                scratch.move(to: NSPoint(x: 4.4, y: 9.8))
+                scratch.curve(to: NSPoint(x: 13.4, y: 9.5), controlPoint1: NSPoint(x: 7.0, y: 8.6), controlPoint2: NSPoint(x: 10.6, y: 10.7))
                 scratch.lineWidth = 0.9
                 scratch.lineCapStyle = .round
                 scratch.stroke()
