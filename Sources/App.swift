@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var item: NSStatusItem!
     var drop: DropController!
     var mainWindow: NSWindow?
+    let mainVisible = WindowVisibility()
     var sub: AnyCancellable?
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -122,7 +123,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.backgroundColor = .clear
             w.isOpaque = false
             w.appearance = NSAppearance(named: .darkAqua)
-            w.contentView = NSHostingView(rootView: MainView(store: store).environment(\.colorScheme, .dark))
+            w.contentView = NSHostingView(rootView: MainView(store: store, visibility: mainVisible)
+                .environment(\.colorScheme, .dark))
+            // 窗口被别的窗口完全挡住、缩进程序坞或关掉时，macOS 会把 occlusionState 里的 .visible 去掉，雪就停下
+            NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                   object: w, queue: .main) { [weak self, weak w] _ in
+                self?.mainVisible.visible = w?.occlusionState.contains(.visible) ?? false
+            }
             w.center()
             w.setFrameAutosaveName("SnowNoteMain")
             mainWindow = w
@@ -262,44 +269,33 @@ final class DropController {
     }
 }
 
-// 菜单栏图标：一块厚台面，上面铺着一层雪，头顶飘着三粒雪。
-// lit = 有没做完的当前事项时，雪面上有一道写字的划痕；nudge = 刚被点了一下，三粒雪往下落一点。
+// 菜单栏图标：一道又宽又薄的积雪台面。
+// lit = 有没做完的当前事项时，台面上方飘着三粒雪；没有时只剩台面。nudge = 刚被点了一下，三粒雪往下落一点。
 enum Icon {
     static func make(lit: Bool, nudge: Bool) -> NSImage {
-        let img = NSImage(size: NSSize(width: 18, height: 16), flipped: true) { _ in
+        let img = NSImage(size: NSSize(width: 22, height: 16), flipped: true) { _ in
             NSColor.black.setFill()
-            NSColor.black.setStroke()
 
-            let d: CGFloat = nudge ? 1.6 : 0
-            NSBezierPath(ovalIn: NSRect(x: 3, y: 1.2 + d, width: 1.8, height: 1.8)).fill()
-            NSBezierPath(ovalIn: NSRect(x: 9.6, y: 0.2 + d, width: 1.4, height: 1.4)).fill()
-            NSBezierPath(ovalIn: NSRect(x: 14.2, y: 2.4 + d, width: 1.6, height: 1.6)).fill()
+            if lit {
+                let d: CGFloat = nudge ? 1.8 : 0
+                NSBezierPath(ovalIn: NSRect(x: 4.2, y: 1.6 + d, width: 1.9, height: 1.9)).fill()
+                NSBezierPath(ovalIn: NSRect(x: 10.8, y: 0.4 + d, width: 1.5, height: 1.5)).fill()
+                NSBezierPath(ovalIn: NSRect(x: 16.4, y: 3.0 + d, width: 1.7, height: 1.7)).fill()
+            }
 
-            // 台面：一块厚木板
-            NSBezierPath(roundedRect: NSRect(x: 1.6, y: 12, width: 14.8, height: 3.2), xRadius: 0.6, yRadius: 0.6).fill()
-
-            // 雪：铺在台面上，顶边高低不平，两头比台面宽一点、往下垂
+            // 雪：薄薄一层，顶边轻轻起伏，两头圆
             let snow = NSBezierPath()
-            snow.move(to: NSPoint(x: 0.6, y: 11.4))
-            snow.curve(to: NSPoint(x: 2.6, y: 8.0), controlPoint1: NSPoint(x: 0.3, y: 9.6), controlPoint2: NSPoint(x: 1.2, y: 8.2))
-            snow.curve(to: NSPoint(x: 7.0, y: 7.2), controlPoint1: NSPoint(x: 4.0, y: 7.6), controlPoint2: NSPoint(x: 5.4, y: 7.0))
-            snow.curve(to: NSPoint(x: 11.6, y: 7.6), controlPoint1: NSPoint(x: 8.8, y: 7.5), controlPoint2: NSPoint(x: 10.0, y: 7.9))
-            snow.curve(to: NSPoint(x: 15.6, y: 8.1), controlPoint1: NSPoint(x: 13.2, y: 7.2), controlPoint2: NSPoint(x: 14.6, y: 7.6))
-            snow.curve(to: NSPoint(x: 17.4, y: 11.4), controlPoint1: NSPoint(x: 16.8, y: 8.6), controlPoint2: NSPoint(x: 17.7, y: 9.8))
-            snow.line(to: NSPoint(x: 0.6, y: 11.4))
+            snow.move(to: NSPoint(x: 1.2, y: 12.3))
+            snow.curve(to: NSPoint(x: 3.4, y: 9.2), controlPoint1: NSPoint(x: 0.6, y: 10.6), controlPoint2: NSPoint(x: 1.8, y: 9.3))
+            snow.curve(to: NSPoint(x: 10.0, y: 8.7), controlPoint1: NSPoint(x: 5.6, y: 9.0), controlPoint2: NSPoint(x: 7.8, y: 8.5))
+            snow.curve(to: NSPoint(x: 16.2, y: 9.0), controlPoint1: NSPoint(x: 12.2, y: 8.9), controlPoint2: NSPoint(x: 14.2, y: 9.3))
+            snow.curve(to: NSPoint(x: 18.6, y: 9.1), controlPoint1: NSPoint(x: 17.0, y: 8.9), controlPoint2: NSPoint(x: 17.8, y: 8.9))
+            snow.curve(to: NSPoint(x: 20.8, y: 12.3), controlPoint1: NSPoint(x: 20.2, y: 9.3), controlPoint2: NSPoint(x: 21.4, y: 10.6))
             snow.close()
             snow.fill()
 
-            if lit {
-                NSGraphicsContext.current?.compositingOperation = .clear
-                let scratch = NSBezierPath()
-                scratch.move(to: NSPoint(x: 4.4, y: 9.8))
-                scratch.curve(to: NSPoint(x: 13.4, y: 9.5), controlPoint1: NSPoint(x: 7.0, y: 8.6), controlPoint2: NSPoint(x: 10.6, y: 10.7))
-                scratch.lineWidth = 0.9
-                scratch.lineCapStyle = .round
-                scratch.stroke()
-                NSGraphicsContext.current?.compositingOperation = .sourceOver
-            }
+            // 台面：雪下面一条细木板
+            NSRect(x: 2.4, y: 13.0, width: 17.2, height: 1.6).fill()
             return true
         }
         img.isTemplate = true

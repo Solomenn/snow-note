@@ -162,7 +162,7 @@ struct SnowSpeckles: View {
     }
 }
 
-// 按进雪里的字：字比雪暗，笔画里有内阴影，下沿有一道白边。
+// 按进雪里的字：凹槽底部只比雪面暗一点；光从上面来，凹槽上沿落下内阴影，下沿翻起一道亮边。
 // covered 从 0 到 1：新雪落进笔画，字慢慢被抹平。
 struct Engraved: View {
     let text: String
@@ -174,8 +174,8 @@ struct Engraved: View {
         Text(text)
             .font(Fonts.round(size))
             .lineLimit(lines)
-            .foregroundStyle(Palette.snowDim.shadow(.inner(color: .black.opacity(0.6), radius: 1, x: 0.4, y: 1.2)))
-            .shadow(color: .white.opacity(0.85), radius: 0, x: 0, y: 1)
+            .foregroundStyle(Palette.snowDim.shadow(.inner(color: Color(hex: 0x3A3D38).opacity(0.55), radius: 1.3, x: 0.3, y: 1.6)))
+            .shadow(color: .white, radius: 0.4, x: 0, y: 1.1)
             .blur(radius: covered * 2.2)
             .opacity(1 - 0.94 * covered)
     }

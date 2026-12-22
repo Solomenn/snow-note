@@ -2,8 +2,14 @@ import SwiftUI
 
 // 主页面：整扇窗是透出桌面的磨砂玻璃，雪在后面飘；便签一张张排开，每张底边一道积雪。
 // 当前那张的标题写在它的雪里；点笔迹按钮换一张。
+// 主页窗口现在能不能被看见；看不见时雪停下不动。
+final class WindowVisibility: ObservableObject {
+    @Published var visible = true
+}
+
 struct MainView: View {
     @ObservedObject var store: Store
+    @ObservedObject var visibility = WindowVisibility()
     var glass = true
     var time: Double? = nil
     private let cols = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 22, alignment: .top)]
@@ -57,7 +63,7 @@ struct MainView: View {
             ZStack {
                 if glass { VisualEffect() } else { FakeWallpaper(time: time ?? 0) }
                 Palette.deep.opacity(glass ? 0.5 : 0.45)
-                SnowField(count: 80, time: time)
+                SnowField(count: 80, time: time, paused: !visibility.visible)
                 GrainOverlay(opacity: 0.03)
             }
             .ignoresSafeArea()
