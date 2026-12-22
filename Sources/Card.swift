@@ -115,9 +115,11 @@ struct CardView: View {
         let note = store.current
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text(Self.dateText(Date()) + "  ·  " + (note.map { String(format: "No.%04d", $0.seq) } ?? "No.----"))
+                Text(Self.dateText(Date()) + " · " + (note.map { String(format: "No.%04d", $0.seq) } ?? "No.----"))
                     .font(Fonts.mono(9.5))
                     .foregroundColor(.white.opacity(0.5))
+                    .lineLimit(1)
+                    .fixedSize()
                 Spacer()
                 GlassIcon(name: note?.done == true ? "arrow.uturn.backward" : "checkmark") {
                     if let note {
