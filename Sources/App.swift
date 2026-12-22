@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if CommandLine.arguments.contains("--demo") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggleDrop() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.newSmallNote() }   // 演示：按一次 +
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.drop.clickPlusForDemo() }   // 演示：用鼠标真的点一次 +
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.showMain() }
         }
     }
@@ -319,7 +319,7 @@ final class DropController {
                 let cardTop = self.panel.frame.height - 6
                 let left = DropView.margin
                 let inHeader = p.y <= cardTop && p.y >= cardTop - 44
-                    && p.x >= left && p.x <= left + CardView.width - 76   // 右边两个按钮不算
+                    && p.x >= left && p.x <= left + CardView.width - CardView.buttonsWidth   // 右边那几个按钮不算
                 guard inHeader else { return e }
                 if !self.motion.pinned { self.togglePin() }
                 self.panel.performDrag(with: e)
@@ -335,6 +335,22 @@ final class DropController {
                 }
                 return e
             })
+        }
+    }
+
+    // 演示用：算出 + 按钮在屏幕上的位置，用系统鼠标事件真的点一下（按下、松开）
+    func clickPlusForDemo() {
+        let left = panel.frame.minX + DropView.margin
+        let top = panel.frame.maxY - 6
+        // + 是右上角三个按钮里最左边那个：右边距 16，按钮 24 宽、间隔 8
+        let x = left + CardView.width - 16 - 24 * 3 - 8 * 2 + 12
+        let y = top - 13 - 12
+        // 系统鼠标事件的坐标原点在主屏幕左上角，y 向下
+        let screenH = NSScreen.screens.first?.frame.height ?? 0
+        let pt = CGPoint(x: x, y: screenH - y)
+        for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
+            usleep(60_000)
         }
     }
 

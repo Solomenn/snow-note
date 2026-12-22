@@ -84,6 +84,9 @@ struct CardView: View {
     @FocusState private var focus: CardField?
 
     static let width: CGFloat = 300
+    // 右上角三个按钮（+、📌、四方格）连同右边距一共占的宽度：右边距 16 + 3 个 24 宽的按钮 + 2 个 8 的间隔 = 104，再多留 12。
+    // 最上面那一条里，这块宽度以内是按钮，不算"按住拖动玻璃"的地方
+    static let buttonsWidth: CGFloat = 116
 
     init(store: Store, motion: DropMotion, onOpenMain: @escaping () -> Void, onTogglePin: @escaping () -> Void = {},
          onNewFloat: @escaping () -> Void = {},
