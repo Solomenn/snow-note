@@ -10,7 +10,7 @@ extension AppDelegate {
         Store.traceFile = "\(dir)/trace\(part).txt"
         // 记下应用收到的每一次点击和按键：落在哪个窗口、应用当时在不在前台
         _ = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { e in
-            Store.trace("event \(e.type.rawValue) win=\(e.window.map { String(describing: type(of: $0)) } ?? "nil") key=\(NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "nil") active=\(NSApp.isActive) chars=\(e.type == .keyDown ? (e.characters ?? "") : "")")
+            Store.trace("event \(e.type.rawValue) win=\(e.window.map { String(describing: Swift.type(of: $0)) } ?? "nil") key=\(NSApp.keyWindow.map { String(describing: Swift.type(of: $0)) } ?? "nil") active=\(NSApp.isActive) chars=\(e.type == .keyDown ? (e.characters ?? "") : "")")
             return e
         }
         var steps: [(String, () -> Void)] = []
