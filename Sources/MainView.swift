@@ -136,6 +136,7 @@ struct NoteTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(hover ? 1 : 0.011)
+                .testSpot("trash.\(note.id)")
             }
             .padding(.horizontal, 14)
             .padding(.top, 12)
@@ -282,6 +283,7 @@ struct SmallTile: View {
                 }
                 .buttonStyle(.plain)
                 .opacity(hover ? 1 : 0.011)
+                .testSpot("trash.\(note.id)")
             }
             .padding(.horizontal, 4)
             FreeText(text: $snowDraft, font: .system(size: 14), color: .white.opacity(0.92),

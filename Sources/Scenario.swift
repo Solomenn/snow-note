@@ -58,6 +58,92 @@ extension AppDelegate {
                 ("20 再按 ⌥空格，打字", { self.key(49, flags: .maskAlternate); usleep(900_000); self.type("!") }),
                 ("21 等 0.2 秒就退出应用", { usleep(200_000); DispatchQueue.main.async { NSApp.terminate(nil) } }),
             ]
+        } else if part == 3 {
+            // 第二条轨迹：空白开始，用 ⌥空格；删光字、往上推收回；空的小便签关掉；主页和桌面小窗互相改字；
+            // 删掉挂在玻璃上的那张；主页新建、拖动排序；关主页再从右键菜单打开；取消钉住；打完字马上退出
+            steps = [
+                ("01 按 ⌥空格，不点任何地方直接打字", { self.key(49, flags: .maskAlternate); usleep(900_000); self.type("先打的字") }),
+                ("02 Enter 三次，再打一行", { for _ in 0..<3 { self.key(36) }; self.type("第五行") }),
+                ("03 点玻璃上，打字", { self.click(self.glassPoint); self.type("天空") }),
+                ("04 点雪上，⌘A 全选，删掉", { self.click(self.snowPoint); self.key(0, flags: .maskCommand); self.key(51) }),
+                ("05 按住雪往上推", { let p = self.snowPoint; self.drag(p, NSPoint(x: p.x, y: p.y + 160)) }),
+                ("06 点积雪图标，看玻璃上剩下什么", { self.click(self.menuIcon) }),
+                ("07 移到顶上点 +，什么都不打，点 ×", {
+                    self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
+                    if let w = self.onMain({ self.floats?.windows.values.first }) {
+                        self.move(self.smallText(w)); usleep(500_000); self.click(self.smallClose(w))
+                    }
+                }),
+                ("08 再开玻璃，点 +，打字", {
+                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
+                    self.click(self.plusPoint); usleep(900_000); self.type("小A")
+                }),
+                ("09 右键积雪图标", { self.rightClick(self.menuIcon) }),
+                ("10 按 Esc 关掉菜单", { self.key(53) }),
+                ("11 点积雪图标、移到顶上、点四方格打开主页", {
+                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
+                    self.click(self.gridPoint)
+                }),
+                ("12 在主页的小便签上改字（点进去，⌘↓ 到末尾，打字）", {
+                    guard let id = self.smallID(0) else { return }
+                    let t = self.mainSpot("tile.\(id)"); self.click(NSPoint(x: t.midX, y: t.minY + 30))
+                    self.key(125, flags: .maskCommand); self.type("改")
+                }),
+                ("13 在桌面上的小窗里打字（点进去，⌘↓ 到末尾）", {
+                    if let w = self.onMain({ self.floats?.windows.values.first }) {
+                        self.click(self.smallText(w)); self.key(125, flags: .maskCommand); self.type("B")
+                    }
+                }),
+                ("14 主页小便签：移上去，点小窗图标关掉桌面上的小窗", {
+                    guard let id = self.smallID(0) else { return }
+                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
+                    self.click(self.center(self.mainSpot("window.\(id)")))
+                }),
+                ("15 主页里挂在玻璃上的那张雪景便签：移上去，点垃圾桶", {
+                    guard let id = self.onMain({ self.store.currentID }) else { return }
+                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
+                    self.click(self.center(self.mainSpot("trash.\(id)")))
+                }),
+                ("16 点积雪图标，看玻璃", { self.click(self.menuIcon) }),
+                ("17 在玻璃的雪上打字", { self.click(self.snowPoint); self.type("删了以后新写的") }),
+                ("18 按 Esc", { self.key(53) }),
+                ("19 主页点 + 两次，各打一段字", {
+                    self.click(self.mainPlus); usleep(800_000); self.type("甲")
+                    self.click(self.mainPlus); usleep(800_000); self.type("乙")
+                }),
+                ("20 主页把最后一张雪景便签拖到第一张的位置", {
+                    let ids = self.onMain { self.store.notes.filter { !$0.small }.map(\.id) }
+                    let shown = self.onMain { () -> [UUID] in
+                        let cur = self.store.currentID
+                        return ids.filter { $0 == cur } + ids.filter { $0 != cur }
+                    }
+                    guard shown.count >= 2 else { return }
+                    let a = self.mainSpot("tile.\(shown.last!)"), b = self.mainSpot("tile.\(shown.first!)")
+                    self.drag(NSPoint(x: a.minX + 40, y: a.maxY - 14), NSPoint(x: b.midX, y: b.maxY - 40), slow: true)
+                }),
+                ("21 点主页左上角红色按钮关掉主页", {
+                    let p = self.onMain { () -> NSPoint in
+                        guard let w = self.mainWindow, let b = w.standardWindowButton(.closeButton) else { return .zero }
+                        let r = w.convertToScreen(b.convert(b.bounds, to: nil)); return NSPoint(x: r.midX, y: r.midY)
+                    }
+                    self.click(p)
+                }),
+                ("22 右键积雪图标，选第一项（打开便签主页）", { self.rightClick(self.menuIcon); usleep(700_000); self.key(125); self.key(36) }),
+                ("23 点积雪图标、点 📌 钉住，再点 📌 取消", {
+                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
+                    self.click(self.pinPoint); usleep(600_000); self.click(self.pinPoint)
+                }),
+                ("24 点 +，打字，0.1 秒后就退出", {
+                    self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
+                    self.type("最后一句"); usleep(100_000)
+                    DispatchQueue.main.async { NSApp.terminate(nil) }
+                }),
+            ]
+        } else if part == 4 {
+            steps = [
+                ("41 重新打开应用后的样子", {}),
+                ("42 打开主页", { DispatchQueue.main.sync { self.showMain() } }),
+            ]
         } else {
             steps = [
                 ("31 重新打开应用后的样子", {}),
@@ -66,7 +152,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
@@ -149,12 +235,14 @@ extension AppDelegate {
     func move(_ p: NSPoint) { post(.mouseMoved, p) }
     func click(_ p: NSPoint) { post(.mouseMoved, p); usleep(120_000); post(.leftMouseDown, p); usleep(70_000); post(.leftMouseUp, p) }
     func rightClick(_ p: NSPoint) { post(.mouseMoved, p); usleep(120_000); post(.rightMouseDown, p, .right); usleep(70_000); post(.rightMouseUp, p, .right) }
-    func drag(_ a: NSPoint, _ b: NSPoint) {
-        post(.mouseMoved, a); usleep(120_000); post(.leftMouseDown, a); usleep(120_000)
-        for k in 1...12 {
-            let t = CGFloat(k) / 12
-            post(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)); usleep(40_000)
+    func drag(_ a: NSPoint, _ b: NSPoint, slow: Bool = false) {
+        post(.mouseMoved, a); usleep(120_000); post(.leftMouseDown, a); usleep(slow ? 400_000 : 120_000)
+        let n = slow ? 40 : 12
+        for k in 1...n {
+            let t = CGFloat(k) / CGFloat(n)
+            post(.leftMouseDragged, NSPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)); usleep(slow ? 50_000 : 40_000)
         }
+        if slow { usleep(400_000) }
         post(.leftMouseUp, b)
     }
     func key(_ code: CGKeyCode, flags: CGEventFlags = []) {

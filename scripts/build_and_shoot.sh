@@ -43,4 +43,20 @@ PID=$!
 for i in $(seq 1 30); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario/notes.json 2>/dev/null || true
+
+# 第二条轨迹：同样从空白开始
+pkill -x SnowNote 2>/dev/null || true
+rm -rf "$HOME/Library/Application Support/SnowNote"
+defaults delete com.solomenn.snownote 2>/dev/null || true
+mkdir -p shots/scenario_b
+./build/SnowNote.app/Contents/MacOS/SnowNote --scenario3 "$PWD/shots/scenario_b" &
+PID=$!
+for i in $(seq 1 100); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+kill $PID 2>/dev/null || true
+sleep 1
+./build/SnowNote.app/Contents/MacOS/SnowNote --scenario4 "$PWD/shots/scenario_b" &
+PID=$!
+for i in $(seq 1 30); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+kill $PID 2>/dev/null || true
+cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario_b/notes.json 2>/dev/null || true
 exit 0
