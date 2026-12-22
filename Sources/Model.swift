@@ -118,6 +118,16 @@ final class Store: ObservableObject {
         }
     }
 
+    // 刚新建、要把光标放进去的那张小便签（小窗打开时用一次就清掉）
+    var pendingFocus: UUID?
+
+    // 新建一张空白便签，直接钉到桌面上（不挂到菜单栏）
+    func newFloatingNote() {
+        let id = add()
+        if let i = notes.firstIndex(where: { $0.id == id }) { notes[i].floating = true }
+        pendingFocus = id
+    }
+
     // 钉到桌面 / 收回
     func setFloating(_ id: UUID, _ on: Bool) {
         if let i = notes.firstIndex(where: { $0.id == id }), notes[i].floating != on { notes[i].floating = on }

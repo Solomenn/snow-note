@@ -22,7 +22,13 @@ final class FloatNotesManager {
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
             guard let self, let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
             if e.type == .rightMouseDown {
-                self.store.setFloating(win.id, false)
+                // 右键收回：写了字的留在主页里；一个字都没写的空白便签直接删掉
+                if let n = self.store.notes.first(where: { $0.id == win.id }),
+                   (n.text + n.sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    self.store.delete(win.id)
+                } else {
+                    self.store.setFloating(win.id, false)
+                }
                 return nil
             }
             // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面
@@ -40,8 +46,8 @@ final class FloatNotesManager {
             w.close()
             windows[id] = nil
         }
-        for (i, id) in want.sorted(by: { $0.uuidString < $1.uuidString }).enumerated() where windows[id] == nil {
-            windows[id] = FloatNoteWindow(store: store, id: id, cascade: i)
+        for id in want.sorted(by: { $0.uuidString < $1.uuidString }) where windows[id] == nil {
+            windows[id] = FloatNoteWindow(store: store, id: id, cascade: windows.count)
         }
         windows.values.forEach { $0.relayout() }
     }
@@ -68,7 +74,7 @@ final class FloatNoteWindow {
         host = NSHostingView(rootView: AnyView(FloatNoteView(store: store, id: id).environment(\.colorScheme, .dark)))
         panel.contentView = host
 
-        // 位置：便签里记过就放回原处；没记过就从屏幕中间往右下错开一点
+        // 位置：便签里记过就放回原处；没记过就从屏幕中间往右下错开一点（按已经钉着的张数错开）
         let size = host.fittingSize
         if let n = store.notes.first(where: { $0.id == id }), let x = n.fx, let y = n.fy {
             panel.setFrame(NSRect(x: x, y: y - size.height, width: size.width, height: size.height), display: true)
@@ -79,6 +85,7 @@ final class FloatNoteWindow {
             panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
         }
         panel.orderFrontRegardless()
+        if store.pendingFocus == id { panel.makeKey() }   // 刚用 + 开出来的：让它接收键盘，直接打字
 
         // 拖到新位置后，记下左上角
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
@@ -148,6 +155,15 @@ struct FloatNoteView: View {
                     lineWidth: 0.8))
         .padding(10)   // 给阴影留地方
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+        .onAppear {
+            // 刚用 + 开出来的这张：光标直接放进下面那块字里
+            if store.pendingFocus == id {
+                DispatchQueue.main.async {
+                    focus = .snow
+                    store.pendingFocus = nil
+                }
+            }
+        }
         .onChange(of: sky) { _, _ in commitSoon() }
         .onChange(of: snow) { _, _ in commitSoon() }
         // 别处（主页、菜单栏）改了这张，而这里没在打字时，把新字拿过来

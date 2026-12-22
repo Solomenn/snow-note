@@ -21,6 +21,7 @@ struct DropView: View {
     var onRetract: () -> Void
     var onOpenMain: () -> Void
     var onTogglePin: () -> Void = {}
+    var onNewFloat: () -> Void = {}
     var glass = true
     var time: Double? = nil
 
@@ -28,7 +29,7 @@ struct DropView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            CardView(store: store, motion: motion, onOpenMain: onOpenMain, onTogglePin: onTogglePin,
+            CardView(store: store, motion: motion, onOpenMain: onOpenMain, onTogglePin: onTogglePin, onNewFloat: onNewFloat,
                      glass: glass, time: time, paused: !motion.visible)
                 .offset(y: -(1 - motion.pull) * (motion.cardHeight + 30) + motion.drag)
                 .gesture(dragGesture)
@@ -71,6 +72,7 @@ struct CardView: View {
     @ObservedObject var motion: DropMotion
     var onOpenMain: () -> Void
     var onTogglePin: () -> Void
+    var onNewFloat: () -> Void
     var glass = true
     var time: Double? = nil
     var paused = false
@@ -84,11 +86,13 @@ struct CardView: View {
     static let width: CGFloat = 300
 
     init(store: Store, motion: DropMotion, onOpenMain: @escaping () -> Void, onTogglePin: @escaping () -> Void = {},
+         onNewFloat: @escaping () -> Void = {},
          glass: Bool = true, time: Double? = nil, paused: Bool = false) {
         self.store = store
         self.motion = motion
         self.onOpenMain = onOpenMain
         self.onTogglePin = onTogglePin
+        self.onNewFloat = onNewFloat
         self.glass = glass
         self.time = time
         self.paused = paused
@@ -102,6 +106,7 @@ struct CardView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Spacer()
+                GlassIcon(name: "plus", action: onNewFloat)   // 在桌面上开一张新的小便签
                 GlassIcon(name: motion.pinned ? "pin.fill" : "pin", action: onTogglePin)
                 GlassIcon(name: "square.grid.2x2", action: onOpenMain)
             }

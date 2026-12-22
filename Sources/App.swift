@@ -46,6 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         drop = DropController(store: store, openMain: { [weak self] in
             self?.drop.retract()
             self?.showMain()
+        }, newFloat: { [weak self] in
+            // 雪景玻璃上的 +：新建一张空白便签钉到桌面上，光标放进去；没钉住的雪景玻璃先收回去
+            guard let self else { return }
+            if !self.drop.motion.pinned { self.drop.retract() }
+            self.store.newFloatingNote()
         })
         updateIcon(nudge: false)
         // 便签每变一次都会到这里；只有"有没有没做完的当前事项"真的变了，才重画图标
@@ -219,7 +224,7 @@ final class DropController {
     private var pinnedTopLeft: NSPoint?
     private var mouseMonitor: Any?
 
-    init(store: Store, openMain: @escaping () -> Void) {
+    init(store: Store, openMain: @escaping () -> Void, newFloat: @escaping () -> Void = {}) {
         self.store = store
         panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 300),
                          styleMask: [.borderless, .nonactivatingPanel],
@@ -247,7 +252,8 @@ final class DropController {
         let root = DropView(store: store, motion: motion,
                             onRetract: { [weak self] in self?.retract() },
                             onOpenMain: openMain,
-                            onTogglePin: { [weak self] in self?.togglePin() })
+                            onTogglePin: { [weak self] in self?.togglePin() },
+                            onNewFloat: newFloat)
             .environment(\.colorScheme, .dark)
         host = NSHostingView(rootView: AnyView(root))
         panel.contentView = host
