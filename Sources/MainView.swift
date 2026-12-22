@@ -95,7 +95,7 @@ struct NoteTile: View {
             HStack(spacing: 12) {
                 Spacer()
                 Button(action: setCurrent) {
-                    Image(systemName: "menubar.rectangle")
+                    Image(systemName: "snowflake")   // 雪花：让这张显示在雪景玻璃上
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white.opacity(isCurrent ? 0.95 : 0.5))
                 }
