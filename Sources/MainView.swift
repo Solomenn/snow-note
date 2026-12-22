@@ -254,8 +254,14 @@ struct Reorder: ViewModifier {
     func body(content: Content) -> some View {
         content
             .opacity(dragging == id ? 0.4 : 1)
+            .onChange(of: dragging) { _, d in TestSpots.dragging = d != nil }
             .onDrag {
                 dragging = id
+                // 不管松手时落在哪里（便签的字上、空白处、窗口外），鼠标一松开就算拖完，便签恢复原样
+                let t = Timer(timeInterval: 0.1, repeats: true) { t in
+                    if NSEvent.pressedMouseButtons & 1 == 0 { t.invalidate(); dragging = nil }
+                }
+                RunLoop.main.add(t, forMode: .common)
                 // 拖的是应用自己的一种数据（不是文字）：松手落在便签的字上时，不会把一串编号塞进字里
                 let p = NSItemProvider()
                 p.registerDataRepresentation(forTypeIdentifier: UTType.snowNote.identifier, visibility: .ownProcess) { done in

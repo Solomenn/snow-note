@@ -146,7 +146,7 @@ extension AppDelegate {
                     self.click(self.snowPoint); usleep(300_000); self.type("旧")
                     self.move(self.headerPoint); usleep(400_000); self.click(self.snowPlusPoint); usleep(500_000); self.type("丙")
                 }),
-                ("25 主页点小窗加号，打字", { self.click(self.center(self.mainSpot("main.plusSmall"))); usleep(900_000); self.type("丁") }),
+                ("25 按 Esc 收回玻璃，主页点小窗加号，打字", { self.key(53); usleep(700_000); self.click(self.center(self.mainSpot("main.plusSmall"))); usleep(900_000); self.type("丁") }),
                 ("26 主页把第一张雪景便签拖到空白处松手", {
                     guard let id = self.onMain({ self.store.currentID }) else { return }
                     let a = self.mainSpot("tile.\(id)"), f = self.onMain { self.mainWindow!.frame }
@@ -197,6 +197,7 @@ extension AppDelegate {
         try? p.run(); p.waitUntilExit()
         var lines = ["== \(name)"]
         lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY))")
+        lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         for n in store.notes {
             let tag = n.small ? "小便签" : "雪景"
@@ -291,7 +292,10 @@ extension AppDelegate {
 }
 
 // 测试用：视图把自己在窗口里的位置（左上角为原点）记在这里，场景测试按这个位置去点
-enum TestSpots { static var rects: [String: CGRect] = [:] }
+enum TestSpots {
+    static var rects: [String: CGRect] = [:]
+    static var dragging = false   // 主页上有没有便签还停在"正在拖"的半透明样子
+}
 extension View {
     func testSpot(_ key: String) -> some View {
         background(GeometryReader { g in
