@@ -105,17 +105,60 @@ struct SnowLedgeShape: Shape {
     }
 }
 
+// 一道积雪，照桌面底部那道真雪的样子画：
+// 底色上亮下暗；顶边柔、略虚；顶边下面一条更亮的受光带；表面撒满细雪粒和零星亮点。
 struct SnowLedge: View {
     var seed: Double = 1
     var body: some View {
-        let shape = SnowLedgeShape(seed: seed)
+        let shape = SnowLedgeShape(seed: seed, bump: 3.5)
         ZStack {
-            shape.fill(LinearGradient(colors: [Palette.snowTop, Palette.snowBottom],
-                                      startPoint: .top, endPoint: .bottom))
-            GrainOverlay(opacity: 0.07).clipShape(shape)
-            shape.stroke(Color.white.opacity(0.7), lineWidth: 1).clipShape(shape)
+            shape.fill(LinearGradient(stops: [
+                .init(color: Color(hex: 0xEDECE8), location: 0),
+                .init(color: Color(hex: 0xE2E1DC), location: 0.35),
+                .init(color: Color(hex: 0xCFD0CA), location: 1),
+            ], startPoint: .top, endPoint: .bottom))
+            SnowSpeckles(seed: UInt64(seed * 1000) &+ 17)
+                .clipShape(shape)
+            shape.stroke(Color.white.opacity(0.9), lineWidth: 3)
+                .blur(radius: 2)
+                .clipShape(shape)
         }
-        .shadow(color: .black.opacity(0.25), radius: 4, y: -1)
+        .compositingGroup()
+        .blur(radius: 0.35)
+        .overlay(
+            shape.stroke(Color(hex: 0xEDECE8).opacity(0.6), lineWidth: 1.2)
+                .blur(radius: 1.2)
+        )
+    }
+}
+
+// 雪面上的颗粒：大量很小的白点和灰点，外加几颗稍亮的雪粒。位置由 seed 决定，每次画都一样。
+struct SnowSpeckles: View {
+    let seed: UInt64
+    var body: some View {
+        Canvas { g, size in
+            var s = seed | 1
+            func rnd() -> CGFloat {
+                s = s &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat(Double(s >> 11) / Double(UInt64(1) << 53))
+            }
+            let n = Int(size.width * size.height / 9)
+            for _ in 0..<n {
+                let x = rnd() * size.width, y = rnd() * size.height
+                let r = 0.25 + rnd() * 0.45
+                let light = rnd() < 0.55
+                let a = 0.25 + rnd() * 0.45
+                g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
+                       with: .color(light ? Color.white.opacity(a) : Color(hex: 0x9C9E97).opacity(a * 0.6)))
+            }
+            for _ in 0..<Int(size.width / 14) {
+                let x = rnd() * size.width, y = rnd() * size.height * 0.7
+                let r = 0.7 + rnd() * 0.6
+                g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
+                       with: .color(.white))
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
