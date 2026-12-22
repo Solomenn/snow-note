@@ -11,6 +11,9 @@ struct Note: Identifiable, Codable, Equatable {
     var color: Int = 0
     var done = false          // 旧版本留下的字段，现在不用；留着是为了能读旧的 notes.json
     var created = Date()
+    var floating = false      // 是否钉在桌面上：钉着时以一块磨砂透明小窗浮在最上层
+    var fx: Double? = nil     // 浮着的小窗左上角在屏幕上的位置（x, y）；还没放过就是 nil
+    var fy: Double? = nil
 
     var title: String {
         text.components(separatedBy: "\n").first ?? ""
@@ -28,6 +31,9 @@ extension Note {
         color = try c.decodeIfPresent(Int.self, forKey: .color) ?? 0
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         created = try c.decodeIfPresent(Date.self, forKey: .created) ?? Date()
+        floating = try c.decodeIfPresent(Bool.self, forKey: .floating) ?? false
+        fx = try c.decodeIfPresent(Double.self, forKey: .fx)
+        fy = try c.decodeIfPresent(Double.self, forKey: .fy)
     }
 }
 
@@ -62,7 +68,7 @@ final class Store: ObservableObject {
     private func loadDemo() {
         notes = [
             Note(seq: 7, text: "写完这周的周报\n晚饭前发出去", sky: "实验数字在 results 文件夹\n图用上周那三张"),
-            Note(seq: 6, text: "周五下午三点 组会"),
+            Note(seq: 6, text: "周五下午三点 组会", sky: "带上电脑和转接头", floating: true),
             Note(seq: 5, text: "买牛奶、鸡蛋、一把新伞"),
             Note(seq: 4, text: "想读的书\n一本讲排版的，一本讲概率的"),
             Note(seq: 3, text: "给家里打个电话"),
@@ -109,6 +115,19 @@ final class Store: ObservableObject {
         } else if !((snow ?? "") + (sky ?? "")).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let id = add(text: snow ?? "", makeCurrent: true)
             if let sky, let i = notes.firstIndex(where: { $0.id == id }) { notes[i].sky = sky }
+        }
+    }
+
+    // 钉到桌面 / 收回
+    func setFloating(_ id: UUID, _ on: Bool) {
+        if let i = notes.firstIndex(where: { $0.id == id }), notes[i].floating != on { notes[i].floating = on }
+    }
+
+    // 记下浮着的小窗左上角的位置
+    func setFloatPosition(_ id: UUID, x: Double, y: Double) {
+        if let i = notes.firstIndex(where: { $0.id == id }), notes[i].fx != x || notes[i].fy != y {
+            notes[i].fx = x
+            notes[i].fy = y
         }
     }
 

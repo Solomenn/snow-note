@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var drop: DropController!
     var mainWindow: NSWindow?
     var hotKey: HotKey?
+    var floats: FloatNotesManager?
     let mainVisible = WindowVisibility()
     var sub: AnyCancellable?
 
@@ -56,6 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // ⌥空格：在任何地方按一下，玻璃落下来、光标已经在雪里；再按一下收回去
+        // 钉在桌面上的便签：按便签里记下的状态打开，之后跟着便签的变化开 / 关
+        floats = FloatNotesManager(store: store)
+
         hotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) { [weak self] in
             self?.toggleDrop(focusTitle: true)
         }

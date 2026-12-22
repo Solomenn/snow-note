@@ -1,0 +1,196 @@
+import AppKit
+import SwiftUI
+import Combine
+
+// 钉在桌面上的便签：每张 floating 为 true 的便签，各开一块浮在最上层的磨砂透明小窗。
+// 小窗里上面是玻璃上的字（小一点），下面是雪上的字（大一点），都能直接改，和主页、菜单栏同步。
+// 按住小窗最上面那一条可以拖到任何位置；在小窗上右键，就把它收回（floating 变成 false，小窗关掉）。
+final class FloatNotesManager {
+    let store: Store
+    private var windows: [UUID: FloatNoteWindow] = [:]
+    private var sub: AnyCancellable?
+    private var mouseMonitor: Any?
+
+    init(store: Store) {
+        self.store = store
+        sync()
+        // 便签每变一次，对一遍：该开的开，该关的关，开着的重新量高度
+        sub = store.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.sync() }
+        }
+        // 小窗上的鼠标：按住最上面那一条就拖动；右键就收回
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
+            guard let self, let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
+            if e.type == .rightMouseDown {
+                self.store.setFloating(win.id, false)
+                return nil
+            }
+            // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面
+            if e.locationInWindow.y >= win.panel.frame.height - 10 - FloatNoteView.handle {
+                win.panel.performDrag(with: e)
+                return nil
+            }
+            return e
+        }
+    }
+
+    private func sync() {
+        let want = Set(store.notes.filter(\.floating).map(\.id))
+        for (id, w) in windows where !want.contains(id) {
+            w.close()
+            windows[id] = nil
+        }
+        for (i, id) in want.sorted(by: { $0.uuidString < $1.uuidString }).enumerated() where windows[id] == nil {
+            windows[id] = FloatNoteWindow(store: store, id: id, cascade: i)
+        }
+        windows.values.forEach { $0.relayout() }
+    }
+}
+
+final class FloatNoteWindow {
+    let id: UUID
+    let store: Store
+    let panel: KeyPanel
+    private let host: NSHostingView<AnyView>
+
+    init(store: Store, id: UUID, cascade: Int) {
+        self.store = store
+        self.id = id
+        panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
+                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isMovable = true
+        panel.hidesOnDeactivate = false
+        host = NSHostingView(rootView: AnyView(FloatNoteView(store: store, id: id).environment(\.colorScheme, .dark)))
+        panel.contentView = host
+
+        // 位置：便签里记过就放回原处；没记过就从屏幕中间往右下错开一点
+        let size = host.fittingSize
+        if let n = store.notes.first(where: { $0.id == id }), let x = n.fx, let y = n.fy {
+            panel.setFrame(NSRect(x: x, y: y - size.height, width: size.width, height: size.height), display: true)
+        } else if let screen = NSScreen.main {
+            let f = screen.visibleFrame
+            let x = f.midX - size.width / 2 + CGFloat(cascade) * 28
+            let top = f.midY + 120 - CGFloat(cascade) * 28
+            panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
+        }
+        panel.orderFrontRegardless()
+
+        // 拖到新位置后，记下左上角
+        NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.store.setFloatPosition(self.id, x: Double(self.panel.frame.minX), y: Double(self.panel.frame.maxY))
+        }
+    }
+
+    // 字变多变少时，左上角不动，高度跟着变
+    func relayout() {
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        let top = panel.frame.maxY
+        if abs(size.height - panel.frame.height) > 0.5 || abs(size.width - panel.frame.width) > 0.5 {
+            panel.setFrame(NSRect(x: panel.frame.minX, y: top - size.height, width: size.width, height: size.height), display: true)
+        }
+    }
+
+    func close() {
+        NotificationCenter.default.removeObserver(self)
+        panel.orderOut(nil)
+    }
+}
+
+// 小窗的样子：整块磨砂透明玻璃，没有雪景；最上面一条空白是拖动用的。
+struct FloatNoteView: View {
+    @ObservedObject var store: Store
+    let id: UUID
+    @State private var sky: String
+    @State private var snow: String
+    @State private var pending: DispatchWorkItem?
+    @FocusState private var focus: CardField?
+
+    static let width: CGFloat = 240
+    static let handle: CGFloat = 20   // 最上面这么高的一条用来拖动
+
+    init(store: Store, id: UUID) {
+        self.store = store
+        self.id = id
+        let n = store.notes.first { $0.id == id }
+        _sky = State(initialValue: n?.sky ?? "")
+        _snow = State(initialValue: n?.text ?? "")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Color.clear.frame(height: FloatNoteView.handle - 8)
+            FreeText(text: $sky, font: .system(size: 12.5), color: .white.opacity(0.75),
+                     lineHeight: 17, charsPerLine: 17, minLines: 1, maxLines: 8)
+                .focused($focus, equals: .sky)
+            FreeText(text: $snow, font: Fonts.round(15, .medium), color: .white.opacity(0.95),
+                     lineHeight: 21, charsPerLine: 14, minLines: 1, maxLines: 12)
+                .focused($focus, equals: .snow)
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 12)
+        .frame(width: FloatNoteView.width, alignment: .leading)
+        .background(
+            ZStack {
+                FrostedGlass(cornerRadius: 14)
+                LinearGradient(colors: [.white.opacity(0.06), .clear], startPoint: .top, endPoint: .center)
+            }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .stroke(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.8))
+        .padding(10)   // 给阴影留地方
+        .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+        .onChange(of: sky) { _, _ in commitSoon() }
+        .onChange(of: snow) { _, _ in commitSoon() }
+        // 别处（主页、菜单栏）改了这张，而这里没在打字时，把新字拿过来
+        .onChange(of: store.notes.first { $0.id == id }) { _, n in
+            guard let n, focus == nil else { return }
+            if n.text != snow { snow = n.text }
+            if n.sky != sky { sky = n.sky }
+        }
+    }
+
+    private func commitSoon() {
+        pending?.cancel()
+        let s = snow, k = sky, id = id, store = store
+        let w = DispatchWorkItem {
+            if let i = store.notes.firstIndex(where: { $0.id == id }),
+               store.notes[i].text != s || store.notes[i].sky != k {
+                store.notes[i].text = s
+                store.notes[i].sky = k
+            }
+        }
+        pending = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+    }
+}
+
+// 全透明的磨砂玻璃：macOS 26 起用系统的新玻璃（NSGlassEffectView）；更老的系统退回 NSVisualEffectView。
+struct FrostedGlass: NSViewRepresentable {
+    var cornerRadius: CGFloat = 0
+
+    func makeNSView(context: Context) -> NSView {
+        if #available(macOS 26.0, *) {
+            let g = NSGlassEffectView()
+            g.style = .regular
+            g.cornerRadius = cornerRadius
+            return g
+        }
+        let v = NSVisualEffectView()
+        v.material = .underWindowBackground
+        v.blendingMode = .behindWindow
+        v.state = .active
+        v.appearance = NSAppearance(named: .darkAqua)
+        return v
+    }
+
+    func updateNSView(_ v: NSView, context: Context) {}
+}

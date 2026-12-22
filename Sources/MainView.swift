@@ -102,6 +102,15 @@ struct NoteTile: View {
                 .buttonStyle(.plain)
                 .opacity(isCurrent || hover ? 1 : 0)
 
+                // 图钉：把这张钉到桌面上（浮成一块磨砂透明小窗）；钉着时是实心的，再点一次收回
+                Button { note.floating.toggle() } label: {
+                    Image(systemName: note.floating ? "pin.fill" : "pin")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(note.floating ? 0.95 : 0.5))
+                }
+                .buttonStyle(.plain)
+                .opacity(note.floating || hover ? 1 : 0)
+
                 Button(action: delete) {
                     Image(systemName: "trash")
                         .font(.system(size: 11, weight: .medium))
