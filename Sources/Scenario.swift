@@ -8,6 +8,11 @@ extension AppDelegate {
     func runScenario(part: Int, dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         Store.traceFile = "\(dir)/trace\(part).txt"
+        // 记下应用收到的每一次点击和按键：落在哪个窗口、应用当时在不在前台
+        _ = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { e in
+            Store.trace("event \(e.type.rawValue) win=\(e.window.map { String(describing: type(of: $0)) } ?? "nil") key=\(NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "nil") active=\(NSApp.isActive) chars=\(e.type == .keyDown ? (e.characters ?? "") : "")")
+            return e
+        }
         var steps: [(String, () -> Void)] = []
         if part == 1 {
             steps = [
@@ -64,8 +69,8 @@ extension AppDelegate {
             steps = [
                 ("01 按 ⌥空格，不点任何地方直接打字", { self.key(49, flags: .maskAlternate); usleep(900_000); self.type("先打的字") }),
                 ("02 Enter 三次，再打一行", { for _ in 0..<3 { self.key(36) }; self.type("第五行") }),
-                ("03 点玻璃上，打字", { self.click(self.glassPoint); self.type("天空") }),
-                ("04 点雪上，⌘A 全选，删掉", { self.click(self.snowPoint); self.key(0, flags: .maskCommand); self.key(51) }),
+                ("03 点玻璃上，打字", { self.click(self.glassPoint); usleep(500_000); self.type("天空") }),
+                ("04 点雪上，⌘A 全选，删掉", { self.click(self.snowPoint); usleep(500_000); self.key(0, flags: .maskCommand); self.key(51) }),
                 ("05 按住玻璃顶上那一条往上推", { let p = self.headerDragPoint; self.drag(p, NSPoint(x: p.x, y: p.y + 80)) }),
                 ("06 点积雪图标，看玻璃上剩下什么", { self.click(self.menuIcon) }),
                 ("07 移到顶上点 +，什么都不打，点 ×", {
@@ -86,7 +91,7 @@ extension AppDelegate {
                 }),
                 ("12 在主页的小便签上改字（点进去，⌘↓ 到末尾，打字）", {
                     guard let id = self.smallID(0) else { return }
-                    self.click(self.center(self.mainSpot("smalltext.\(id)")))
+                    self.click(self.center(self.mainSpot("smalltext.\(id)"))); usleep(500_000)
                     self.key(125, flags: .maskCommand); self.type("改")
                 }),
                 ("13 在桌面上的小窗里打字（点进去，⌘↓ 到末尾）", {
@@ -95,7 +100,7 @@ extension AppDelegate {
                             guard let r = TestSpots.rects["floattext.\(w.id)"] else { return .zero }
                             return NSPoint(x: w.panel.frame.minX + r.midX, y: w.panel.frame.maxY - r.midY)
                         }
-                        self.click(p); self.key(125, flags: .maskCommand); self.type("B")
+                        self.click(p); usleep(500_000); self.key(125, flags: .maskCommand); self.type("B")
                     }
                 }),
                 ("14 主页小便签：移上去，点小窗图标关掉桌面上的小窗", {
@@ -109,7 +114,7 @@ extension AppDelegate {
                     self.click(self.center(self.mainSpot("trash.\(id)")))
                 }),
                 ("16 点积雪图标，看玻璃", { self.click(self.menuIcon) }),
-                ("17 在玻璃的雪上打字", { self.click(self.snowPoint); self.type("删了以后新写的") }),
+                ("17 在玻璃的雪上打字", { self.click(self.snowPoint); usleep(500_000); self.type("删了以后新写的") }),
                 ("18 按 Esc", { self.key(53) }),
                 ("19 主页点 + 两次，各打一段字", {
                     self.click(self.mainPlus); usleep(800_000); self.type("甲")

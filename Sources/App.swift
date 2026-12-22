@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc func clicked(_ sender: Any?) {
+        Store.trace("clicked type=\(NSApp.currentEvent?.type.rawValue ?? 0) shown=\(drop.isShown)")
         if NSApp.currentEvent?.type == .rightMouseUp {
             showMenu()
         } else {
