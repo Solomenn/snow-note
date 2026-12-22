@@ -66,7 +66,7 @@ struct MainView: View {
         .background(
             ZStack {
                 if glass { VisualEffect() } else { FakeWallpaper(time: time ?? 0) }
-                Palette.deep.opacity(glass ? 0.22 : 0.3)
+                Palette.deep.opacity(glass ? 0.5 : 0.45)
                 SnowField(count: 80, time: time, paused: !visibility.visible)
                 GrainOverlay(opacity: 0.03)
             }
@@ -114,33 +114,24 @@ struct NoteTile: View {
             .padding(.top, 12)
 
             // 玻璃上的字
-            editor($skyDraft, font: .system(size: 12.5), color: .white.opacity(0.9), height: 56)
+            editor($skyDraft, font: .system(size: 13), color: .white.opacity(0.88), height: 56)
                 .focused($focus, equals: .sky)
-                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 0.5)
                 .padding(.horizontal, 9)
                 .padding(.top, 8)
                 .padding(.bottom, 12)
 
             // 雪上的字
-            editor($snowDraft, font: .system(size: 14), color: Palette.snowWrite, height: 96)
+            editor($snowDraft, font: Fonts.round(14, .medium), color: Palette.snowInk, height: 96)
                 .focused($focus, equals: .snow)
-                .blendMode(.multiply)
                 .padding(.horizontal, 9)
-                .padding(.top, 22)
+                .padding(.top, 14)
                 .padding(.bottom, 10)
                 .background(SnowLedge(seed: Double(note.seq)))
         }
-        .background(
-            ZStack {
-                Color.white.opacity(hover ? 0.1 : 0.07)
-                LinearGradient(colors: [.white.opacity(0.07), .clear], startPoint: .top, endPoint: .center)
-            }
-        )
+        .background(Color.white.opacity(hover ? 0.09 : 0.06))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .stroke(LinearGradient(colors: [.white.opacity(isCurrent ? 0.55 : 0.3), .white.opacity(isCurrent ? 0.2 : 0.06)],
-                                   startPoint: .top, endPoint: .bottom),
-                    lineWidth: isCurrent ? 1.2 : 0.8))
+            .stroke(Color.white.opacity(isCurrent ? 0.35 : 0.1), lineWidth: isCurrent ? 1 : 0.5))
         .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onAppear { snowDraft = note.text; skyDraft = note.sky }

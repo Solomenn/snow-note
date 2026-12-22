@@ -105,39 +105,34 @@ struct SnowLedgeShape: Shape {
     }
 }
 
-// 一道积雪：直接用参考照片底部那道真雪（Resources/snow.png，1000×150 像素，雪沿以上已经抠成透明，雪沿虚化过）。
-// 照片按雪区的高度（或宽度）铺满；横向从 seed 决定的位置截一段，所以每张便签的雪纹不一样。
-// 找不到这张图时，退回一层灰白渐变。
+// 一道积雪，照桌面底部那道真雪的样子画：
+// 底色上亮下暗；顶边柔、略虚；顶边下面一条更亮的受光带；表面撒满细雪粒和零星亮点。
 struct SnowLedge: View {
     var seed: Double = 1
-    static let photo: NSImage? = Bundle.main.image(forResource: "snow")
-
     var body: some View {
-        GeometryReader { geo in
-            if let img = Self.photo {
-                let scale = max(geo.size.height / img.size.height, geo.size.width / img.size.width)
-                let w = img.size.width * scale
-                let off = max(0, w - geo.size.width) * CGFloat(seed.truncatingRemainder(dividingBy: 7) / 7)
-                Image(nsImage: img)
-                    .resizable()
-                    .frame(width: w, height: img.size.height * scale)
-                    .offset(x: -off)
-            } else {
-                LinearGradient(colors: [Color(hex: 0xE2E2DF), Color(hex: 0xC9CAC6)], startPoint: .top, endPoint: .bottom)
-            }
+        let shape = SnowLedgeShape(seed: seed, bump: 3.5)
+        ZStack {
+            shape.fill(LinearGradient(stops: [
+                .init(color: Color(hex: 0xEDECE8), location: 0),
+                .init(color: Color(hex: 0xE2E1DC), location: 0.35),
+                .init(color: Color(hex: 0xCFD0CA), location: 1),
+            ], startPoint: .top, endPoint: .bottom))
+            SnowSpeckles(seed: UInt64(seed * 1000) &+ 17)
+                .clipShape(shape)
+            shape.stroke(Color.white.opacity(0.9), lineWidth: 3)
+                .blur(radius: 2)
+                .clipShape(shape)
         }
-        .clipped()
-        // 雪沿正上方一层很淡的微光：雪把光反到玻璃上，雪和玻璃之间是过渡而不是一刀切
-        .background(alignment: .top) {
-            LinearGradient(colors: [.clear, Color.white.opacity(0.09)], startPoint: .top, endPoint: .bottom)
-                .frame(height: 36)
-                .offset(y: -30)
-                .allowsHitTesting(false)
-        }
+        .compositingGroup()
+        .blur(radius: 0.35)
+        .overlay(
+            shape.stroke(Color(hex: 0xEDECE8).opacity(0.6), lineWidth: 1.2)
+                .blur(radius: 1.2)
+        )
     }
 }
 
-// 雪面上的颗粒：很多很小、很淡的亮点和暗点，混在一起像雪的质地。位置由 seed 决定，每次画都一样。
+// 雪面上的颗粒：大量很小的白点和灰点，外加几颗稍亮的雪粒。位置由 seed 决定，每次画都一样。
 struct SnowSpeckles: View {
     let seed: UInt64
     var body: some View {
@@ -147,14 +142,20 @@ struct SnowSpeckles: View {
                 s = s &* 6364136223846793005 &+ 1442695040888963407
                 return CGFloat(Double(s >> 11) / Double(UInt64(1) << 53))
             }
-            let n = Int(size.width * size.height / 4)
+            let n = Int(size.width * size.height / 9)
             for _ in 0..<n {
                 let x = rnd() * size.width, y = rnd() * size.height
-                let r = 0.3 + rnd() * 0.35
-                let light = rnd() < 0.5
-                let a = 0.12 + rnd() * 0.22
+                let r = 0.25 + rnd() * 0.45
+                let light = rnd() < 0.55
+                let a = 0.25 + rnd() * 0.45
                 g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
-                       with: .color(light ? Color.white.opacity(a) : Color(hex: 0x8F918B).opacity(a)))
+                       with: .color(light ? Color.white.opacity(a) : Color(hex: 0x9C9E97).opacity(a * 0.6)))
+            }
+            for _ in 0..<Int(size.width / 14) {
+                let x = rnd() * size.width, y = rnd() * size.height * 0.7
+                let r = 0.7 + rnd() * 0.6
+                g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
+                       with: .color(.white))
             }
         }
         .allowsHitTesting(false)
@@ -180,28 +181,17 @@ struct Engraved: View {
     }
 }
 
-// 磨砂玻璃：后面的桌面被模糊后透过来。
-// macOS 26 起用系统的新玻璃（NSGlassEffectView，真正透明的磨砂）；更老的系统退回 NSVisualEffectView。
+// 磨砂玻璃：透出桌面，再压暗成桌面那种炭灰绿。
 struct VisualEffect: NSViewRepresentable {
-    var cornerRadius: CGFloat = 0
-
-    func makeNSView(context: Context) -> NSView {
-        if #available(macOS 26.0, *) {
-            let g = NSGlassEffectView()
-            g.style = .regular
-            g.cornerRadius = cornerRadius
-            g.tintColor = NSColor(red: 0.13, green: 0.15, blue: 0.13, alpha: 0.18)   // 一点点炭灰绿
-            return g
-        }
+    func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
-        v.material = .underWindowBackground
+        v.material = .hudWindow
         v.blendingMode = .behindWindow
         v.state = .active
         v.appearance = NSAppearance(named: .darkAqua)
         return v
     }
-
-    func updateNSView(_ v: NSView, context: Context) {}
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
 }
 
 // 截图时没有真的桌面可透，用一张同色调的假桌面代替：虚焦的雪松影子 + 飘雪。
@@ -210,10 +200,10 @@ struct FakeWallpaper: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color(hex: 0x1F231F)
-                ForEach(0..<9, id: \.self) { i in
-                    let fx = [0.15, 0.55, 0.8, 0.35, 0.65, 0.9, 0.25, 0.5, 0.72][i]
-                    let fy = [0.3, 0.15, 0.45, 0.7, 0.75, 0.2, 0.95, 0.55, 0.9][i]
+                Color(hex: 0x222622)
+                ForEach(0..<7, id: \.self) { i in
+                    let fx = [0.15, 0.55, 0.8, 0.35, 0.65, 0.9, 0.25][i]
+                    let fy = [0.3, 0.15, 0.45, 0.7, 0.75, 0.2, 0.95][i]
                     let d = max(geo.size.width, geo.size.height) * 0.45
                     Ellipse()
                         .fill(RadialGradient(colors: [Palette.moss.opacity(0.55), Palette.moss.opacity(0)],
