@@ -105,28 +105,28 @@ struct SnowLedgeShape: Shape {
     }
 }
 
-// 一道积雪，照参考照片底部那道雪画：
-// 颜色是灰白，上面亮、往下略暗；顶边几乎是平的，而且是虚的（景深）；表面是很细很密的颗粒，没有亮闪闪的大点。
+// 一道积雪：直接用参考照片底部那道真雪（Resources/snow.png，1000×150 像素，雪沿以上已经抠成透明）。
+// 照片按雪区的高度（或宽度）铺满；横向从 seed 决定的位置截一段，所以每张便签的雪纹不一样。
+// 找不到这张图时，退回一层灰白渐变。
 struct SnowLedge: View {
     var seed: Double = 1
+    static let photo: NSImage? = Bundle.main.image(forResource: "snow")
+
     var body: some View {
-        let shape = SnowLedgeShape(seed: seed, bump: 1.6)
-        ZStack {
-            shape.fill(LinearGradient(stops: [
-                .init(color: Color(hex: 0xE6E6E3), location: 0),
-                .init(color: Color(hex: 0xDCDCD9), location: 0.25),
-                .init(color: Color(hex: 0xC9CAC6), location: 1),
-            ], startPoint: .top, endPoint: .bottom))
-            SnowSpeckles(seed: UInt64(seed * 1000) &+ 17)
-                .clipShape(shape)
-        }
-        // 顶边虚化：最上面 5 点从透明渐变到不透明，像照片里对不上焦的雪沿
-        .mask(
-            VStack(spacing: 0) {
-                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 5)
-                Color.black
+        GeometryReader { geo in
+            if let img = Self.photo {
+                let scale = max(geo.size.height / img.size.height, geo.size.width / img.size.width)
+                let w = img.size.width * scale
+                let off = max(0, w - geo.size.width) * CGFloat(seed.truncatingRemainder(dividingBy: 7) / 7)
+                Image(nsImage: img)
+                    .resizable()
+                    .frame(width: w, height: img.size.height * scale)
+                    .offset(x: -off)
+            } else {
+                LinearGradient(colors: [Color(hex: 0xE2E2DF), Color(hex: 0xC9CAC6)], startPoint: .top, endPoint: .bottom)
             }
-        )
+        }
+        .clipped()
     }
 }
 

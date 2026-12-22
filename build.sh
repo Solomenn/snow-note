@@ -12,6 +12,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create build/SnowNote-arm64 build/SnowNote-x86_64 -output "$APP/Contents/MacOS/SnowNote"
 cp Info.plist "$APP/Contents/Info.plist"
+cp Resources/* "$APP/Contents/Resources/"
 codesign --force --sign - "$APP"
 (cd build && ditto -c -k --keepParent SnowNote.app SnowNote.zip)
 echo "built $APP"
