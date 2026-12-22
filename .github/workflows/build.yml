@@ -2,8 +2,13 @@ name: build
 on:
   push:
   workflow_dispatch:
+    inputs:
+      tries:
+        description: 第几次排队
+        default: "1"
 permissions:
   contents: write
+  actions: write
 jobs:
   build:
     runs-on: macos-26
@@ -38,3 +43,17 @@ jobs:
         run: |
           gh release delete latest -y --cleanup-tag || true
           gh release create latest build/SnowNote.zip --title "积雪便签 最新版" --notes "下载 SnowNote.zip，解压后把 SnowNote.app 拖进应用程序。"
+
+  # macos-26 排不到机器时（GitHub 等 15 分钟后会取消任务），这台 Linux 机器再排一次，最多排 8 次。
+  requeue:
+    needs: build
+    if: always() && needs.build.result != 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 再排一次
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIES: ${{ inputs.tries || '1' }}
+        run: |
+          if [ "$TRIES" -ge 8 ]; then echo "已经排了 $TRIES 次，停下"; exit 0; fi
+          gh workflow run build.yml -R ${{ github.repository }} --ref ${{ github.ref_name }} -f tries=$((TRIES + 1))
