@@ -109,6 +109,7 @@ struct NoteTile: View {
                     .foregroundColor(.white.opacity(0.88))
                     .tint(.white)
                     .scrollContentBackground(.hidden)
+                    .scrollIndicators(.never)
                     .frame(height: 128)
                     .opacity(note.done ? 0.45 : 1)
             }

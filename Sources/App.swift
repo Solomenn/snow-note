@@ -262,7 +262,7 @@ final class DropController {
     }
 }
 
-// 菜单栏图标：一截栏杆，上面堆着一道雪，头顶飘着三粒雪。
+// 菜单栏图标：一道窄窄的台面，上面堆着一道雪，头顶飘着三粒雪。
 // lit = 有没做完的当前事项时，雪面上有一道写字的划痕；nudge = 刚被点了一下，三粒雪往下落一点。
 enum Icon {
     static func make(lit: Bool, nudge: Bool) -> NSImage {
@@ -276,22 +276,20 @@ enum Icon {
             NSBezierPath(ovalIn: NSRect(x: 14.2, y: 2.4 + d, width: 1.6, height: 1.6)).fill()
 
             let snow = NSBezierPath()
-            snow.move(to: NSPoint(x: 1, y: 11))
-            snow.curve(to: NSPoint(x: 9, y: 6.2), controlPoint1: NSPoint(x: 1, y: 7.3), controlPoint2: NSPoint(x: 4.5, y: 6.2))
-            snow.curve(to: NSPoint(x: 17, y: 11), controlPoint1: NSPoint(x: 13.5, y: 6.2), controlPoint2: NSPoint(x: 17, y: 7.3))
+            snow.move(to: NSPoint(x: 0.5, y: 11.6))
+            snow.curve(to: NSPoint(x: 9, y: 6.8), controlPoint1: NSPoint(x: 0.8, y: 8.2), controlPoint2: NSPoint(x: 4.2, y: 6.8))
+            snow.curve(to: NSPoint(x: 17.5, y: 11.6), controlPoint1: NSPoint(x: 13.8, y: 6.8), controlPoint2: NSPoint(x: 17.2, y: 8.2))
             snow.close()
             snow.fill()
 
-            NSRect(x: 0.5, y: 11.7, width: 17, height: 1.5).fill()
-            NSRect(x: 3, y: 13.2, width: 1.5, height: 2.8).fill()
-            NSRect(x: 13.5, y: 13.2, width: 1.5, height: 2.8).fill()
+            NSRect(x: 1.5, y: 12.4, width: 15, height: 1.4).fill()
 
             if lit {
                 NSGraphicsContext.current?.compositingOperation = .clear
                 let scratch = NSBezierPath()
-                scratch.move(to: NSPoint(x: 4.6, y: 9.4))
-                scratch.curve(to: NSPoint(x: 13.4, y: 8.8), controlPoint1: NSPoint(x: 7, y: 7.6), controlPoint2: NSPoint(x: 10.5, y: 10.4))
-                scratch.lineWidth = 1.15
+                scratch.move(to: NSPoint(x: 5.2, y: 9.6))
+                scratch.curve(to: NSPoint(x: 12.8, y: 9.2), controlPoint1: NSPoint(x: 7.4, y: 8.2), controlPoint2: NSPoint(x: 10.6, y: 10.6))
+                scratch.lineWidth = 0.9
                 scratch.lineCapStyle = .round
                 scratch.stroke()
                 NSGraphicsContext.current?.compositingOperation = .sourceOver

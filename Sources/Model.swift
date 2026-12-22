@@ -163,7 +163,7 @@ enum Palette {
     static let moss = Color(hex: 0x5D685D)
     static let snowTop = Color(hex: 0xEDECE7)
     static let snowBottom = Color(hex: 0xC9CAC4)
-    static let snowDim = Color(hex: 0xA9ACA4)   // 按进雪里的字的颜色
+    static let snowDim = Color(hex: 0x8D9088)   // 按进雪里的字的颜色
     static let snowInk = Color(hex: 0x6E726B)   // 正在雪上改字时的颜色
 }
 

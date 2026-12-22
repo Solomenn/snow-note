@@ -100,14 +100,12 @@ struct CardView: View {
 
             Color.clear.frame(height: 22)
 
-            ZStack(alignment: .topLeading) {
-                SnowLedge(seed: Double(note?.seq ?? 3))
-                title(note)
-                    .padding(.horizontal, 18)
-                    .padding(.top, 20)
-                    .padding(.bottom, 20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            title(note)
+                .padding(.horizontal, 18)
+                .padding(.top, 20)
+                .padding(.bottom, 18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(SnowLedge(seed: Double(note?.seq ?? 3)))
         }
         .frame(width: Self.width)
         .background(background)

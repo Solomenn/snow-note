@@ -62,7 +62,7 @@ enum Grain {
         let p = rep.bitmapData!
         for i in 0..<(n * n) {
             s = s &* 1664525 &+ 1013904223
-            p[i * 2] = UInt8(truncatingIfNeeded: s >> 24)
+            p[i * 2] = UInt8(128 + Int(s >> 24) % 61 - 30)
             p[i * 2 + 1] = 255
         }
         let img = NSImage(size: NSSize(width: n, height: n))
@@ -113,7 +113,7 @@ struct SnowLedge: View {
         ZStack {
             shape.fill(LinearGradient(colors: [Palette.snowTop, Palette.snowBottom],
                                       startPoint: .top, endPoint: .bottom))
-            GrainOverlay(opacity: 0.35).clipShape(shape)
+            GrainOverlay(opacity: 0.45).clipShape(shape)
             shape.stroke(Color.white.opacity(0.7), lineWidth: 1).clipShape(shape)
         }
         .shadow(color: .black.opacity(0.25), radius: 4, y: -1)
@@ -132,7 +132,7 @@ struct Engraved: View {
         Text(text)
             .font(Fonts.round(size))
             .lineLimit(lines)
-            .foregroundStyle(Palette.snowDim.shadow(.inner(color: .black.opacity(0.5), radius: 1.1, x: 0.4, y: 1.3)))
+            .foregroundStyle(Palette.snowDim.shadow(.inner(color: .black.opacity(0.6), radius: 1, x: 0.4, y: 1.2)))
             .shadow(color: .white.opacity(0.85), radius: 0, x: 0, y: 1)
             .blur(radius: covered * 2.2)
             .opacity(1 - 0.94 * covered)
@@ -162,11 +162,12 @@ struct FakeWallpaper: View {
                 ForEach(0..<7, id: \.self) { i in
                     let fx = [0.15, 0.55, 0.8, 0.35, 0.65, 0.9, 0.25][i]
                     let fy = [0.3, 0.15, 0.45, 0.7, 0.75, 0.2, 0.95][i]
+                    let d = max(geo.size.width, geo.size.height) * 0.45
                     Ellipse()
-                        .fill(Palette.moss.opacity(0.55))
-                        .frame(width: geo.size.width * 0.28, height: geo.size.height * 0.4)
+                        .fill(RadialGradient(colors: [Palette.moss.opacity(0.55), Palette.moss.opacity(0)],
+                                             center: .center, startRadius: 0, endRadius: d / 2))
+                        .frame(width: d * 0.8, height: d)
                         .position(x: geo.size.width * fx, y: geo.size.height * fy)
-                        .blur(radius: 40)
                 }
                 SnowField(count: 140, time: time)
                 GrainOverlay(opacity: 0.12)
