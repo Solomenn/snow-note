@@ -48,7 +48,7 @@ extension AppDelegate {
                     self.pick(self.center(self.mainSpot("tile.\(id)")), "放到雪景玻璃上")
                 }),
                 ("14 点积雪图标，看雪景玻璃显示哪张", { self.click(self.menuIcon) }),
-                ("15 按 Esc 收回雪景玻璃", { self.key(53) }),
+                ("15 右键收回雪景玻璃", { self.pick(self.snowPoint, "收回") }),
                 ("16 主页小便签那段第 2 张：右键重新打开", {
                     guard let id = self.smallID(1) else { return }
                     self.pick(self.center(self.mainSpot("tile.\(id)")), "开在桌面上")
@@ -233,6 +233,13 @@ extension AppDelegate {
                     self.pick(self.center(self.mainSpot("smalltext.\(id)")), "粘贴"); usleep(300_000)
                     self.rightClick(self.mainBlank); usleep(700_000); self.shoot2(dir: dir, name: "48a"); self.key(53)
                 }),
+                ("49 主页上右键删除「甲」，最近删除里右键彻底删掉", {
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "甲" }?.id }) else { return }
+                    let t = self.mainSpot("tile.\(id)")
+                    self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除"); usleep(600_000)
+                    self.pick(self.mainBlank, "最近删除"); usleep(600_000)
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "彻底删掉")
+                }),
             ]
         } else {
             steps = [
@@ -341,7 +348,7 @@ extension AppDelegate {
     // 在 p 右键，用方向键走到叫 title 的那一项，回车
     func pick(_ p: NSPoint, _ title: String) {
         rightClick(p); usleep(700_000)
-        let n = onMain { Self.openMenu?.items.filter { !$0.isSeparatorItem && $0.isEnabled && $0.view == nil }.firstIndex { $0.title == title } }
+        let n = onMain { Self.openMenu?.items.filter { !$0.isSeparatorItem && $0.isEnabled }.firstIndex { $0.title == title } }
         guard let n else { Store.trace("菜单里没有「\(title)」 菜单=\(onMain { Self.openMenu?.items.map(\.title) ?? [] })"); key(53); return }
         for _ in 0...n { key(125); usleep(60_000) }
         key(36); usleep(200_000)
