@@ -169,7 +169,7 @@ struct CardView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(SnowLedge(seed: Double(note?.seq ?? 3)).scaleEffect(x: 1, y: 1 + motion.settle, anchor: .bottom))
+                .background(SnowLedge(seed: Double(note?.seq ?? (store.notes.map(\.seq).max() ?? 0) + 1)).scaleEffect(x: 1, y: 1 + motion.settle, anchor: .bottom))
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .snow }
         }

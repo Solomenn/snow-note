@@ -58,11 +58,10 @@ final class TypeFXView: NSView {
     private weak var textView: NSTextView?
     private var observer: NSObjectProtocol?
 
-    // 正在慢慢显出来的几段字：start 是开始时刻
-    private struct Fade { var range: NSRange; let start: Double }
-    private var fades: [Fade] = []
-    private var timer: Timer?
-    private var fadeTime: Double { style == .sky ? 0.32 : 0.24 }
+    // 正在慢慢显出来的几个字：给文字框加一层遮罩，这几个字的位置从看不见变到看得见，别处一直看得见。
+    // 只动显示，不碰字和排版；全部显完就把遮罩拿掉
+    private var spots: [CALayer] = []
+    private let mask = CALayer(), rest = CAShapeLayer()
 
     init(style: TypeStyle, text: String, gusts: Gusts?) {
         self.style = style
@@ -85,7 +84,6 @@ final class TypeFXView: NSView {
 
     deinit {
         if let o = observer { NotificationCenter.default.removeObserver(o) }
-        timer?.invalidate()
     }
 
     override var isFlipped: Bool { true }
@@ -105,7 +103,7 @@ final class TypeFXView: NSView {
         if let tv = textView, tv.hasMarkedText() { return }
         if !committed.isEqual(to: text) {
             committed = text as NSString
-            finishFades()
+            clearMask()
         }
     }
 
@@ -123,7 +121,7 @@ final class TypeFXView: NSView {
         while z < m - a && old.character(at: old.length - 1 - z) == new.character(at: new.length - 1 - z) { z += 1 }
         let removed = NSRange(location: a, length: old.length - a - z)
         let added = NSRange(location: a, length: new.length - a - z)
-        shiftFades(at: a, removed: removed.length, added: added.length)
+        if removed.length > 0 { clearMask() }   // 字的位置变了，遮罩不再对得上
 
         if added.length > 0 {
             guard added.length <= 12 else { return }   // 粘贴一大段：不出效果
@@ -146,23 +144,17 @@ final class TypeFXView: NSView {
             guard let box = rect(tv, r) else { FX.note("量不到「\(sub)」 \(tv.firstRect(forCharacterRange: r, actualRange: nil))"); continue }
             FX.note("写「\(sub)」 位置=\(box)")
             let look = look(tv, r.location)
+            reveal(tv, box, style == .sky ? 0.3 : 0.2)
             if style == .sky {
-                ghost(sub, box, look.0, look.1, blur: 5, from: 0.95, scale: 1.3, time: 0.4)
+                ghost(sub, box, look.0, look.1, blur: 3.2, from: 0.9, scale: 1.14, time: 0.38)
             } else {
                 ghost(sub, box, look.0, look.1, blur: 2.5, from: 0.55, scale: 1.06, time: 0.28)
-                spray(box, count: max(3, 9 - pieces.count), up: true)
+                spray(box, count: max(4, 11 - pieces.count), up: true)
             }
         }
         if style == .sky, let last = pieces.last, let box = rect(tv, last.0), let w = window {
             let p = convert(NSPoint(x: box.midX, y: box.midY), to: nil)
             gusts?.blow(at: CGPoint(x: p.x, y: (w.contentView?.bounds.height ?? w.frame.height) - p.y))
-        }
-        fades.append(Fade(range: range, start: CACurrentMediaTime()))
-        tick()
-        if timer == nil {
-            let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
-            RunLoop.main.add(t, forMode: .common)
-            timer = t
         }
     }
 
@@ -205,55 +197,56 @@ final class TypeFXView: NSView {
         return (font, color)
     }
 
-    // MARK: 字慢慢显出来（只改显示用的颜色，不改字本身；结束时全部清掉）
+    // MARK: 字慢慢显出来
 
-    private func tick() {
-        guard let tv = textView else { finishFades(); return }
-        let now = CACurrentMediaTime()
-        fades.removeAll { now - $0.start >= fadeTime }
-        clearTint(tv)
-        for f in fades {
-            let k = (now - f.start) / fadeTime
-            let color = look(tv, f.range.location).1
-            tint(tv, f.range, color.withAlphaComponent(color.alphaComponent * CGFloat(k * k * (3 - 2 * k))))
+    private func reveal(_ tv: NSTextView, _ box: NSRect, _ time: Double) {
+        guard let sv = tv.enclosingScrollView, let host = sv.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if host.mask !== mask {
+            spots.forEach { $0.removeFromSuperlayer() }
+            spots = []
+            rest.fillRule = .evenOdd
+            rest.fillColor = NSColor.black.cgColor
+            if rest.superlayer == nil { mask.addSublayer(rest) }
+            host.mask = mask
         }
-        tv.needsDisplay = true
-        if fades.isEmpty { timer?.invalidate(); timer = nil }
-    }
-
-    private func finishFades() {
-        fades = []
-        timer?.invalidate()
-        timer = nil
-        if let tv = textView { clearTint(tv); tv.needsDisplay = true }
-    }
-
-    private func shiftFades(at loc: Int, removed: Int, added: Int) {
-        fades = fades.compactMap { f in
-            if f.range.location >= loc + removed {
-                return Fade(range: NSRange(location: f.range.location - removed + added, length: f.range.length), start: f.start)
-            }
-            return NSMaxRange(f.range) <= loc ? f : nil
-        }
-    }
-
-    private func tint(_ tv: NSTextView, _ r: NSRange, _ c: NSColor) {
-        guard NSMaxRange(r) <= (tv.string as NSString).length else { return }
-        if let tlm = tv.textLayoutManager, let cm = tlm.textContentManager {
-            guard let a = cm.location(cm.documentRange.location, offsetBy: r.location),
-                  let b = cm.location(a, offsetBy: r.length), let tr = NSTextRange(location: a, end: b) else { return }
-            tlm.addRenderingAttribute(.foregroundColor, value: c, for: tr)
-        } else if let lm = tv.layoutManager {
-            lm.addTemporaryAttribute(.foregroundColor, value: c, forCharacterRange: r)
+        mask.frame = host.bounds
+        let l = CALayer()
+        l.backgroundColor = NSColor.black.cgColor
+        l.frame = sv.convert(box, from: self)
+        mask.addSublayer(l)
+        spots.append(l)
+        redrawRest()
+        CATransaction.commit()
+        let o = CABasicAnimation(keyPath: "opacity")
+        o.fromValue = 0.08; o.toValue = 1
+        o.duration = time
+        o.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        l.add(o, forKey: "show")
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { [weak self] in
+            guard let self, self.spots.contains(where: { $0 === l }) else { return }
+            self.spots.removeAll { $0 === l }
+            l.removeFromSuperlayer()
+            if self.spots.isEmpty { self.clearMask() } else { self.redrawRest() }
         }
     }
 
-    private func clearTint(_ tv: NSTextView) {
-        if let tlm = tv.textLayoutManager, let cm = tlm.textContentManager {
-            tlm.removeRenderingAttribute(.foregroundColor, for: cm.documentRange)
-        } else if let lm = tv.layoutManager {
-            lm.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: (tv.string as NSString).length))
-        }
+    // 除了正在显出来的几个字，其余地方都看得见（范围放得很大，文字框变高也盖得住）
+    private func redrawRest() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let p = CGMutablePath()
+        p.addRect(CGRect(x: -2000, y: -2000, width: 6000, height: 6000))
+        for l in spots { p.addRect(l.frame) }
+        rest.path = p
+        CATransaction.commit()
+    }
+
+    private func clearMask() {
+        spots.forEach { $0.removeFromSuperlayer() }
+        spots = []
+        if let host = textView?.enclosingScrollView?.layer, host.mask === mask { host.mask = nil }
     }
 
     // MARK: 画
@@ -288,15 +281,15 @@ final class TypeFXView: NSView {
     // 细雪：up 是从字的位置溅起来，否则是从上面落回字的位置
     private func spray(_ box: NSRect, count: Int, up: Bool) {
         for _ in 0..<count {
-            let r = CGFloat.random(in: 0.8...1.9)
+            let r = CGFloat.random(in: 0.45...1.25)
             let l = CALayer()
             l.bounds = CGRect(x: 0, y: 0, width: r * 2, height: r * 2)
             l.cornerRadius = r
             l.backgroundColor = NSColor.white.cgColor
             // 白雪粒落在白雪面上看不见，给它一点冷灰的影子
             l.shadowColor = NSColor(calibratedRed: 0.35, green: 0.40, blue: 0.46, alpha: 1).cgColor
-            l.shadowOpacity = 0.75
-            l.shadowRadius = 1
+            l.shadowOpacity = 0.6
+            l.shadowRadius = 0.7
             l.shadowOffset = CGSize(width: 0, height: 0.8)
             l.opacity = 0
             let x0 = CGFloat.random(in: box.minX...max(box.minX + 1, box.maxX))

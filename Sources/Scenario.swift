@@ -7,6 +7,7 @@ import SwiftUI
 extension AppDelegate {
     func runScenario(part: Int, dir: String) {
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        FX.force = true   // 测试机开着"减弱动态效果"；强制打开，写字、删字都带着效果测
         Store.traceFile = "\(dir)/trace\(part).txt"
         // 记下应用收到的每一次点击和按键：落在哪个窗口、应用当时在不在前台
         _ = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { e in
