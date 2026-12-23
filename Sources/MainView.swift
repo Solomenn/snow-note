@@ -13,6 +13,7 @@ struct MainView: View {
     var glass = true
     var time: Double? = nil
     @State private var dragging: UUID?
+    @State private var binOpen = false   // 正在看垃圾桶
     private let cols = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 22, alignment: .top)]
 
     // 段头：只有一个图标
@@ -40,8 +41,20 @@ struct MainView: View {
                     .font(Fonts.round(26))
                     .foregroundColor(.white.opacity(0.92))
                 Spacer()
+                // 垃圾桶：里面有东西才出现。点一下，下面换成删掉的便签；再点一下回来
+                if !store.trash.isEmpty {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { binOpen.toggle() } } label: {
+                        Image(systemName: binOpen ? "trash.fill" : "trash")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.white.opacity(binOpen ? 0.95 : 0.55))
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .testSpot("main.bin")
+                }
                 // 雪花加号：新建一张主便签，光标在它的雪上；小窗加号：新建一张小便签，开在桌面上
-                addButton("snowflake") { withAnimation(.easeOut(duration: 0.2)) { store.newSnowNote() } }
+                addButton("snowflake") { withAnimation(.easeOut(duration: 0.2)) { binOpen = false; store.newSnowNote() } }
                     .testSpot("main.plus")
                 addButton("macwindow") { store.newFloatingNote() }
                     .testSpot("main.plusSmall")
@@ -57,6 +70,18 @@ struct MainView: View {
             let smallNotes = store.notes.filter { $0.small && !$0.isBlank }
                 .sorted { a, b in a.floating && !b.floating }
             ScrollView {
+                if binOpen && !store.trash.isEmpty {
+                    LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
+                        ForEach(store.trash) { n in
+                            BinTile(note: n,
+                                    restore: { withAnimation { store.restore(n.id); if store.trash.isEmpty { binOpen = false } } },
+                                    erase: { withAnimation { store.erase(n.id); if store.trash.isEmpty { binOpen = false } } })
+                        }
+                    }
+                    .padding(.horizontal, 32)
+                    .padding(.top, 4)
+                    .padding(.bottom, 36)
+                } else {
                 VStack(alignment: .leading, spacing: 18) {
                     sectionIcon("snowflake")
                     LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
@@ -89,6 +114,7 @@ struct MainView: View {
                 .padding(.horizontal, 32)
                 .padding(.top, 4)
                 .padding(.bottom, 36)
+                }
             }
             .scrollContentBackground(.hidden)
             // 拖到便签之外的空处松手：也算拖完
@@ -349,5 +375,60 @@ struct SmallTile: View {
         }
         pending = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+    }
+}
+
+// 垃圾桶里的一张便签：只能看，不能改。右上角两个按钮：放回去、彻底删掉。
+struct BinTile: View {
+    let note: Note
+    let restore: () -> Void
+    let erase: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Spacer()
+                button("arrow.uturn.backward", restore).testSpot("restore.\(note.id)")
+                button("xmark", erase)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            words(note.small ? note.text : note.sky, Font.system(size: 13), .white.opacity(0.88))
+                .padding(.horizontal, 15)
+                .padding(.top, 6)
+                .padding(.bottom, 14)
+            if !note.small {
+                words(note.text, Fonts.round(14, .medium), Palette.snowInk)
+                    .padding(.horizontal, 15)
+                    .padding(.top, 16)
+                    .padding(.bottom, 16)
+                    .background(SnowLedge(seed: Double(note.seq)))
+            }
+        }
+        .background(Color.white.opacity(0.07))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.8))
+        .opacity(hover ? 1 : 0.6)
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+    }
+
+    private func words(_ s: String, _ font: Font, _ color: Color) -> some View {
+        Text(s.isEmpty ? " " : s)
+            .font(font)
+            .foregroundColor(color)
+            .lineLimit(6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func button(_ name: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(.white.opacity(0.8))
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

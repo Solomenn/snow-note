@@ -17,6 +17,8 @@ struct Note: Identifiable, Codable, Equatable {
     var fy: Double? = nil
     var fw: Double? = nil     // 小便签被拖成的宽、高；没拖过就是 nil（宽 240，高度跟着字数变）
     var fh: Double? = nil
+    var binned: Date? = nil   // 什么时候删的；没删就是 nil
+    var slot: Int? = nil      // 删的时候排在第几张，放回去时用
 
     // 两块字都是空的
     var isBlank: Bool { (text + sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -43,11 +45,14 @@ extension Note {
         fy = try c.decodeIfPresent(Double.self, forKey: .fy)
         fw = try c.decodeIfPresent(Double.self, forKey: .fw)
         fh = try c.decodeIfPresent(Double.self, forKey: .fh)
+        binned = try c.decodeIfPresent(Date.self, forKey: .binned)
+        slot = try c.decodeIfPresent(Int.self, forKey: .slot)
     }
 }
 
 // 所有便签 + 哪一张是"当前便签"（落下来的玻璃上显示的那张）。存在 ~/Library/Application Support/SnowNote/notes.json
 final class Store: ObservableObject {
+    @Published var trash: [Note] = [] { didSet { scheduleSave() } }   // 删掉的便签，新删的在前
     @Published var notes: [Note] = [] { didSet { scheduleSave(); traceChange(oldValue) } }
     // 测试用：设了 traceFile 时，每次有便签的字变了，就把变化和调用栈写进这个文件
     static var traceFile: String?
@@ -78,7 +83,7 @@ final class Store: ObservableObject {
     private let url: URL?
     private var pending: DispatchWorkItem?
 
-    private struct Saved: Codable { var notes: [Note]; var currentID: UUID? }
+    private struct Saved: Codable { var notes: [Note]; var currentID: UUID?; var trash: [Note]? }
 
     init(demo: Bool = false) {
         if demo {
@@ -92,6 +97,8 @@ final class Store: ObservableObject {
         url = dir.appendingPathComponent("notes.json")
         if let data = try? Data(contentsOf: url!),
            let s = try? JSONDecoder().decode(Saved.self, from: data) {
+            // 删掉超过 30 天的，不再留着
+            trash = (s.trash ?? []).filter { Date().timeIntervalSince($0.binned ?? Date()) < 30 * 86400 }
             // 旧版本第一次打开时自动塞进去的那张说明便签：删掉
             notes = s.notes.filter { !$0.text.hasPrefix("点一下菜单栏的积雪，看看现在该做什么") }
             // 小便签只有一块字：旧版本里分成两块写的，合成一块（原来上面那块排在前面）
@@ -117,7 +124,7 @@ final class Store: ObservableObject {
     private func scheduleSave() {
         guard let url else { return }
         pending?.cancel()
-        let snapshot = Saved(notes: notes, currentID: currentID)
+        let snapshot = Saved(notes: notes, currentID: currentID, trash: trash)
         let work = DispatchWorkItem {
             let enc = JSONEncoder()
             enc.outputFormatting = [.prettyPrinted]
@@ -133,7 +140,7 @@ final class Store: ObservableObject {
         pending?.cancel()
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted]
-        if let data = try? enc.encode(Saved(notes: notes, currentID: currentID)) { try? data.write(to: url, options: .atomic) }
+        if let data = try? enc.encode(Saved(notes: notes, currentID: currentID, trash: trash)) { try? data.write(to: url, options: .atomic) }
     }
 
     var currentIndex: Int? { notes.firstIndex { $0.id == currentID } }
@@ -141,17 +148,38 @@ final class Store: ObservableObject {
 
     @discardableResult
     func add(text: String = "", makeCurrent: Bool = false) -> UUID {
-        let seq = (notes.map(\.seq).max() ?? 0) + 1
+        let seq = ((notes + trash).map(\.seq).max() ?? 0) + 1
         let n = Note(seq: seq, text: text)
         notes.insert(n, at: 0)
         if makeCurrent { currentID = n.id }
         return n.id
     }
 
+    // 删一张：写了字的放进 trash（主页顶上的垃圾桶），能放回去；一个字都没有的直接没了
     func delete(_ id: UUID) {
-        notes.removeAll { $0.id == id }
+        NotificationCenter.default.post(name: .snowFlush, object: nil)   // 刚打的、还没存的字先存好
+        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        var n = notes.remove(at: i)
         if currentID == id { currentID = nil }
+        guard !n.isBlank else { return }
+        n.binned = Date()
+        n.slot = i
+        n.floating = false
+        trash.insert(n, at: 0)
     }
+
+    // 从垃圾桶放回主页原来的位置
+    func restore(_ id: UUID) {
+        guard let i = trash.firstIndex(where: { $0.id == id }) else { return }
+        var n = trash.remove(at: i)
+        let at = min(max(n.slot ?? 0, 0), notes.count)
+        n.binned = nil
+        n.slot = nil
+        notes.insert(n, at: at)
+    }
+
+    // 从垃圾桶里彻底删掉
+    func erase(_ id: UUID) { trash.removeAll { $0.id == id } }
 
     // 改菜单栏玻璃上那张便签：snow 是雪上的字，sky 是玻璃上的字；传 nil 的那块不动。
     // 还没有这张便签、又写了字时，新建一张并挂到菜单栏。
@@ -180,6 +208,7 @@ final class Store: ObservableObject {
 
     // 收回一张小便签：写了字的留在主页里；一个字都没写的空白便签直接删掉
     func retractSmall(_ id: UUID) {
+        NotificationCenter.default.post(name: .snowFlush, object: nil)
         guard let n = notes.first(where: { $0.id == id }) else { return }
         if n.isBlank { delete(id) } else { setFloating(id, false) }
     }

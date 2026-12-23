@@ -215,6 +215,18 @@ extension AppDelegate {
                 ("41 重新打开应用后的样子", {}),
                 ("42 打开主页", { DispatchQueue.main.sync { self.showMain() } }),
                 ("43 点积雪图标，看玻璃的大小", { self.click(self.menuIcon) }),
+                ("44 按 Esc；主页第一张：移上去，点垃圾桶", {
+                    self.key(53); usleep(700_000)
+                    guard let id = self.onMain({ self.store.currentID }) else { return }
+                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
+                    self.click(self.center(self.mainSpot("trash.\(id)")))
+                }),
+                ("45 点主页顶上的垃圾桶", { self.click(self.center(self.mainSpot("main.bin"))) }),
+                ("46 点第一张上的放回去", {
+                    guard let id = self.onMain({ self.store.trash.first?.id }) else { return }
+                    let p = self.center(self.mainSpot("restore.\(id)")); self.move(p); usleep(400_000); self.click(p)
+                }),
+                ("47 再点垃圾桶，回到便签", { self.click(self.center(self.mainSpot("main.bin"))) }),
             ]
         } else {
             steps = [
@@ -259,6 +271,7 @@ extension AppDelegate {
         lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 字的透明度=\(UserDefaults.standard.object(forKey: "skyAlpha") ?? "默认") 滑杆=\(drop.motion.adjusting) 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
         lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
+        lines.append("  垃圾桶: " + store.trash.map { "「\($0.sky)|\($0.text)」" }.joined(separator: " "))
         for n in store.notes {
             let tag = n.small ? "小便签" : "雪景"
             let cur = n.id == store.currentID ? " [挂在雪景玻璃上]" : ""
