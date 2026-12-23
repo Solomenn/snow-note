@@ -20,11 +20,11 @@ extension AppDelegate {
                 ("01 点菜单栏积雪图标", { self.click(self.menuIcon) }),
                 ("02 点雪上，打字、Enter、再打字", { self.click(self.snowPoint); self.type("写完周报"); self.key(36); self.type("晚饭前发出去") }),
                 ("03 点玻璃上，打字", { self.click(self.glassPoint); self.type("results 文件夹") }),
-                ("04 鼠标移到玻璃顶上", { self.move(self.headerPoint) }),
-                ("05 点 +，在新的小便签里打字", { self.click(self.plusPoint); usleep(800_000); self.type("买牛奶") }),
-                ("06 再点积雪图标、移到顶上、点 +，打字", {
-                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
-                    self.click(self.plusPoint); usleep(800_000); self.type("组会 3点")
+                ("04 在玻璃上右键，看菜单；Esc 关掉", { self.rightClick(self.glassPoint); usleep(700_000); self.shoot2(dir: dir, name: "04a"); self.key(53) }),
+                ("05 右键新建，在新的小便签里打字", { self.pick(self.snowPoint, "新建小便签"); usleep(800_000); self.type("买牛奶") }),
+                ("06 再点积雪图标、右键新建，打字", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    self.pick(self.snowPoint, "新建小便签"); usleep(800_000); self.type("组会 3点")
                 }),
                 ("07 拖动第二张小便签到左下", {
                     if let w = self.smallWindow(text: "组会") {
@@ -33,31 +33,29 @@ extension AppDelegate {
                 }),
                 ("08 在第二张小便签的字上右键", { if let w = self.smallWindow(text: "组会") { self.rightClick(self.smallText(w)) } }),
                 ("09 按 Esc 关掉右键菜单", { self.key(53) }),
-                ("10 鼠标移到第一张小便签上，点 ×", {
+                ("10 鼠标移到第一张小便签上，右键收回", {
                     if let w = self.smallWindow(text: "买牛奶") {
-                        self.move(self.smallText(w)); usleep(500_000); self.click(self.smallClose(w))
+                        self.pick(self.smallText(w), "收回")
                     }
                 }),
-                ("11 点积雪图标、移到顶上、点四方格打开主页", {
-                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
-                    self.click(self.gridPoint)
+                ("11 点积雪图标、右键打开主页", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    self.pick(self.snowPoint, "打开主页")
                 }),
-                ("12 按 Esc 收回玻璃，主页点雪花加号，打字", { self.key(53); usleep(700_000); self.click(self.mainPlus); usleep(800_000); self.type("新的雪景便签") }),
-                ("13 主页上没挂在玻璃上的那张雪景便签：移上去，点雪花", {
+                ("12 按 Esc 收回玻璃，主页右键新建主便签，打字", { self.key(53); usleep(700_000); self.pick(self.mainBlank, "新建主便签"); usleep(800_000); self.type("新的雪景便签") }),
+                ("13 主页上没挂在玻璃上的那张雪景便签：右键放到玻璃上", {
                     guard let id = self.onMain({ self.store.notes.first { !$0.small && $0.id != self.store.currentID }?.id }) else { return }
-                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
-                    self.click(self.center(self.mainSpot("snowflake.\(id)")))
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "放到雪景玻璃上")
                 }),
                 ("14 点积雪图标，看雪景玻璃显示哪张", { self.click(self.menuIcon) }),
                 ("15 按 Esc 收回雪景玻璃", { self.key(53) }),
-                ("16 主页小便签那段第 2 张：移上去，点小窗图标重新打开", {
+                ("16 主页小便签那段第 2 张：右键重新打开", {
                     guard let id = self.smallID(1) else { return }
-                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
-                    self.click(self.center(self.mainSpot("window.\(id)")))
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "开在桌面上")
                 }),
-                ("17 点积雪图标、移到顶上、点 📌，再点桌面别处", {
-                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
-                    self.click(self.pinPoint); usleep(500_000); self.click(NSPoint(x: 60, y: 120))
+                ("17 点积雪图标、右键固定，再点桌面别处", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    self.pick(self.snowPoint, "固定在桌面"); usleep(500_000); self.click(NSPoint(x: 60, y: 120))
                 }),
                 ("18 按住雪景玻璃顶上那一条拖到左边", { self.drag(self.headerDragPoint, NSPoint(x: 260, y: 600)) }),
                 ("19 按 ⌥空格", { self.key(49, flags: .maskAlternate) }),
@@ -74,21 +72,21 @@ extension AppDelegate {
                 ("04 点雪上，⌘A 全选，删掉", { self.click(self.snowPoint); usleep(500_000); self.key(0, flags: .maskCommand); self.key(51) }),
                 ("05 按住玻璃顶上那一条往上推", { let p = self.headerDragPoint; self.drag(p, NSPoint(x: p.x, y: p.y + 80)) }),
                 ("06 点积雪图标，看玻璃上剩下什么", { self.click(self.menuIcon) }),
-                ("07 移到顶上点 +，什么都不打，点 ×", {
-                    self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
+                ("07 移到顶上右键新建，什么都不打，右键收回", {
+                    self.pick(self.snowPoint, "新建小便签"); usleep(900_000)
                     if let w = self.onMain({ self.floats?.windows.values.first }) {
-                        self.move(self.smallText(w)); usleep(500_000); self.click(self.smallClose(w))
+                        self.pick(self.smallText(w), "收回")
                     }
                 }),
-                ("08 再开玻璃，点 +，打字", {
-                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
-                    self.click(self.plusPoint); usleep(900_000); self.type("小A")
+                ("08 再开玻璃，右键新建，打字", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    self.pick(self.snowPoint, "新建小便签"); usleep(900_000); self.type("小A")
                 }),
                 ("09 右键积雪图标", { self.rightClick(self.menuIcon) }),
                 ("10 按 Esc 关掉菜单", { self.key(53) }),
-                ("11 点积雪图标、移到顶上、点四方格打开主页", {
-                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
-                    self.click(self.gridPoint)
+                ("11 点积雪图标、右键打开主页", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    self.pick(self.snowPoint, "打开主页")
                 }),
                 ("12 在主页的小便签上改字（点进去，⌘↓ 到末尾，打字）", {
                     guard let id = self.smallID(0) else { return }
@@ -98,28 +96,26 @@ extension AppDelegate {
                 ("13 在桌面上的小窗里打字（点进去，⌘↓ 到末尾）", {
                     if let w = self.onMain({ self.floats?.windows.values.first }) {
                         let p = self.onMain { () -> NSPoint in
-                            guard let r = TestSpots.rects["floattext.\(w.id)"] else { return .zero }
+                            guard let r = Spots.rects["floattext.\(w.id)"] else { return .zero }
                             return NSPoint(x: w.panel.frame.minX + r.midX, y: w.panel.frame.maxY - r.midY)
                         }
                         self.click(p); usleep(500_000); self.key(125, flags: .maskCommand); self.type("B")
                     }
                 }),
-                ("14 主页小便签：移上去，点小窗图标关掉桌面上的小窗", {
+                ("14 主页小便签：右键关掉桌面上的小窗", {
                     guard let id = self.smallID(0) else { return }
-                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
-                    self.click(self.center(self.mainSpot("window.\(id)")))
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "开在桌面上")
                 }),
-                ("15 主页里挂在玻璃上的那张雪景便签：移上去，点垃圾桶", {
+                ("15 主页里挂在玻璃上的那张雪景便签：右键删除", {
                     guard let id = self.onMain({ self.store.currentID }) else { return }
-                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
-                    self.click(self.center(self.mainSpot("trash.\(id)")))
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "删除")
                 }),
                 ("16 什么都不点：玻璃应该一直还在", {}),
                 ("17 在玻璃的雪上打字", { self.click(self.snowPoint); usleep(500_000); self.type("删了以后新写的") }),
                 ("18 按 Esc", { self.key(53) }),
-                ("19 主页点 + 两次，各打一段字", {
-                    self.click(self.mainPlus); usleep(800_000); self.type("甲")
-                    self.click(self.mainPlus); usleep(800_000); self.type("乙")
+                ("19 主页右键新建两次，各打一段字", {
+                    self.pick(self.mainBlank, "新建主便签"); usleep(800_000); self.type("甲")
+                    self.pick(self.mainBlank, "新建主便签"); usleep(800_000); self.type("乙")
                 }),
                 ("20 主页把最后一张雪景便签拖到第一张的位置", {
                     let ids = self.onMain { self.store.notes.filter { !$0.small }.map(\.id) }
@@ -138,16 +134,16 @@ extension AppDelegate {
                     }
                     self.click(p)
                 }),
-                ("22 右键积雪图标，选第一项（打开便签主页）", { self.rightClick(self.menuIcon); usleep(700_000); self.key(125); self.key(36) }),
-                ("23 点积雪图标、点 📌 钉住，再点 📌 取消", {
-                    self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
-                    self.click(self.pinPoint); usleep(600_000); self.click(self.pinPoint)
+                ("22 右键积雪图标，选第一项（打开主页）", { self.rightClick(self.menuIcon); usleep(700_000); self.key(125); self.key(36) }),
+                ("23 点积雪图标、右键固定 钉住，再右键固定 取消", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    self.pick(self.snowPoint, "固定在桌面"); usleep(600_000); self.pick(self.snowPoint, "固定在桌面")
                 }),
-                ("24 玻璃上点雪花加号，打字", {
+                ("24 玻璃上右键新建主便签，打字", {
                     self.click(self.snowPoint); usleep(300_000); self.type("旧")
-                    self.move(self.headerPoint); usleep(400_000); self.click(self.snowPlusPoint); usleep(500_000); self.type("丙")
+                    self.pick(self.snowPoint, "新建主便签"); usleep(500_000); self.type("丙")
                 }),
-                ("25 按 Esc 收回玻璃，主页点小窗加号，打字", { self.key(53); usleep(700_000); self.click(self.center(self.mainSpot("main.plusSmall"))); usleep(900_000); self.type("丁") }),
+                ("25 按 Esc 收回玻璃，主页右键新建小便签，打字", { self.key(53); usleep(700_000); self.pick(self.mainBlank, "新建小便签"); usleep(900_000); self.type("丁") }),
                 ("26 主页把第一张雪景便签拖到空白处松手", {
                     guard let id = self.onMain({ self.store.currentID }) else { return }
                     let a = self.mainSpot("tile.\(id)"), f = self.onMain { self.mainWindow!.frame }
@@ -175,13 +171,16 @@ extension AppDelegate {
                     let p = self.onMain { NSPoint(x: w.panel.frame.midX, y: w.panel.frame.minY + 13) }
                     self.drag(p, NSPoint(x: p.x, y: p.y + 60))
                 }),
-                ("33 在玻璃上打字，点半圆，把滑杆从右拖到左", {
+                ("33 在玻璃上打字，右键，把滑杆从右拖到左", {
                     self.click(self.glassPoint); usleep(400_000); self.type("天空的字")
-                    self.move(self.headerPoint); usleep(400_000); self.click(self.alphaPoint); usleep(500_000)
+                    self.rightClick(self.snowPoint); usleep(800_000)
                     self.shoot2(dir: dir, name: "33a")
-                    // 滑杆：左边距 16，右边到半圆按钮前 8；0.88 在从左数 86% 的地方
-                    let l = self.cardLeft + 16 + 6, r = self.alphaPoint.x - 12 - 8 - 6, y = self.cardTop - 25
-                    self.drag(NSPoint(x: l + (r - l) * 0.86, y: y), NSPoint(x: l + (r - l) * 0.3, y: y))
+                    let r = self.onMain { () -> NSRect in
+                        guard let v = Self.openMenu?.items.compactMap({ $0.view as? AlphaRow }).first, let w = v.window else { return .zero }
+                        return w.convertToScreen(v.slider.convert(v.slider.bounds, to: nil))
+                    }
+                    self.drag(NSPoint(x: r.minX + 8 + (r.width - 16) * 0.86, y: r.midY), NSPoint(x: r.minX + 8 + (r.width - 16) * 0.3, y: r.midY))
+                    self.shoot2(dir: dir, name: "33b"); self.key(53)
                 }),
                 ("36 点主页上的「乙」，打字；再点玻璃上的字，打字", {
                     guard let id = self.onMain({ self.store.notes.first { $0.text == "乙" }?.id }) else { return }
@@ -190,8 +189,8 @@ extension AppDelegate {
                     self.click(self.glassPoint); usleep(500_000); self.type("庚")
                 }),
                 ("34 鼠标移到雪上：滑杆藏起来，字保持新的透明度", { self.move(self.snowPoint) }),
-                ("35 玻璃上点小窗加号，打字，0.1 秒后就退出", {
-                    self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
+                ("35 玻璃上右键新建小便签，打字，0.1 秒后就退出", {
+                    self.pick(self.snowPoint, "新建小便签"); usleep(900_000)
                     self.type("最后一句"); usleep(100_000)
                     DispatchQueue.main.async { NSApp.terminate(nil) }
                 }),
@@ -215,18 +214,17 @@ extension AppDelegate {
                 ("41 重新打开应用后的样子", {}),
                 ("42 打开主页", { DispatchQueue.main.sync { self.showMain() } }),
                 ("43 点积雪图标，看玻璃的大小", { self.click(self.menuIcon) }),
-                ("44 按 Esc；主页第一张：移上去，点垃圾桶", {
+                ("44 按 Esc；主页第一张：右键删除", {
                     self.key(53); usleep(700_000)
                     guard let id = self.onMain({ self.store.currentID }) else { return }
-                    self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
-                    self.click(self.center(self.mainSpot("trash.\(id)")))
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "删除")
                 }),
-                ("45 点主页顶上的垃圾桶", { self.click(self.center(self.mainSpot("main.bin"))) }),
-                ("46 点第一张上的放回去", {
+                ("45 主页空白处右键，最近删除", { self.pick(self.mainBlank, "最近删除") }),
+                ("46 第一张右键放回去", {
                     guard let id = self.onMain({ self.store.trash.first?.id }) else { return }
-                    let p = self.center(self.mainSpot("restore.\(id)")); self.move(p); usleep(400_000); self.click(p)
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "放回去")
                 }),
-                ("47 再点垃圾桶，回到便签", { self.click(self.center(self.mainSpot("main.bin"))) }),
+                ("47 点左上角的返回", { self.click(self.center(self.mainSpot("main.back"))) }),
             ]
         } else {
             steps = [
@@ -268,7 +266,7 @@ extension AppDelegate {
         p.arguments = ["-x", file]
         try? p.run(); p.waitUntilExit()
         var lines = ["== \(name)"]
-        lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 字的透明度=\(UserDefaults.standard.object(forKey: "skyAlpha") ?? "默认") 滑杆=\(drop.motion.adjusting) 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
+        lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 字的透明度=\(UserDefaults.standard.object(forKey: "skyAlpha") ?? "默认") 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
         lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         lines.append("  垃圾桶: " + store.trash.map { "「\($0.sky)|\($0.text)」" }.joined(separator: " "))
@@ -293,10 +291,7 @@ extension AppDelegate {
     var menuIcon: NSPoint { onMain { let f = item.button!.window!.frame; return NSPoint(x: f.midX, y: f.midY) } }
     private var cardTop: CGFloat { onMain { drop.panel.frame.maxY - 6 } }
     private var cardLeft: CGFloat { onMain { drop.panel.frame.minX + DropView.margin } }
-    var headerPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 60, y: cardTop - 25) }
     var headerDragPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - 20) }
-    var plusPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 92, y: cardTop - 25) }
-    var snowPlusPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 124, y: cardTop - 25) }
     // 雪景玻璃边上的一点（离边 4 点）；左右边取雪那一段的高度
     func glassEdge(left: Bool = false, right: Bool = false, bottom: Bool = false) -> NSPoint {
         onMain {
@@ -304,9 +299,6 @@ extension AppDelegate {
             return NSPoint(x: left ? c.minX + 4 : right ? c.maxX - 6 : c.midX, y: bottom ? c.minY + 6 : c.minY + 40)
         }
     }
-    var alphaPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 156, y: cardTop - 25) }
-    var pinPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 60, y: cardTop - 25) }
-    var gridPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 28, y: cardTop - 25) }
     var glassPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - 58) }
     var snowPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - onMain { drop.motion.cardHeight } + 40) }
 
@@ -315,17 +307,15 @@ extension AppDelegate {
     }
     func smallHeader(_ w: FloatNoteWindow) -> NSPoint { onMain { NSPoint(x: w.panel.frame.minX + 50, y: w.panel.frame.maxY - 10 - 10) } }
     func smallText(_ w: FloatNoteWindow) -> NSPoint { onMain { NSPoint(x: w.panel.frame.minX + 50, y: w.panel.frame.maxY - 10 - 34) } }
-    func smallClose(_ w: FloatNoteWindow) -> NSPoint { onMain { NSPoint(x: w.panel.frame.maxX - 10 - 14, y: w.panel.frame.maxY - 10 - 15) } }
 
-    // 主页：按钮和便签的真实位置——由各个视图自己报上来（TestSpots），换算成屏幕坐标
+    // 主页：按钮和便签的真实位置——由各个视图自己报上来（Spots），换算成屏幕坐标
     func mainSpot(_ key: String) -> NSRect {
         onMain {
-            guard let w = mainWindow, let r = TestSpots.rects[key] else { return .zero }
+            guard let w = mainWindow, let r = Spots.rects[key] else { return .zero }
             return NSRect(x: w.frame.minX + r.minX, y: w.frame.maxY - r.maxY, width: r.width, height: r.height)
         }
     }
     func center(_ r: NSRect) -> NSPoint { NSPoint(x: r.midX, y: r.midY) }
-    var mainPlus: NSPoint { center(mainSpot("main.plus")) }
     // 第 i 张雪景便签 / 小便签（按主页上的顺序）的 id
     func snowID(_ i: Int) -> UUID? { onMain { let a = store.notes.filter { !$0.small }; return i < a.count ? a[i].id : nil } }
     func smallID(_ i: Int) -> UUID? { onMain { let a = store.notes.filter { $0.small && !$0.isBlank }; return i < a.count ? a[i].id : nil } }
@@ -339,6 +329,15 @@ extension AppDelegate {
     }
     func move(_ p: NSPoint) { post(.mouseMoved, p) }
     func click(_ p: NSPoint) { post(.mouseMoved, p); usleep(120_000); post(.leftMouseDown, p); usleep(70_000); post(.leftMouseUp, p) }
+    var mainBlank: NSPoint { onMain { NSPoint(x: (mainWindow?.frame.minX ?? 0) + 300, y: (mainWindow?.frame.maxY ?? 0) - 60) } }
+    // 在 p 右键，用方向键走到叫 title 的那一项，回车
+    func pick(_ p: NSPoint, _ title: String) {
+        rightClick(p); usleep(700_000)
+        let n = onMain { Self.openMenu?.items.filter { !$0.isSeparatorItem && $0.isEnabled && $0.view == nil }.firstIndex { $0.title == title } }
+        guard let n else { Store.trace("菜单里没有「\(title)」 菜单=\(onMain { Self.openMenu?.items.map(\.title) ?? [] })"); key(53); return }
+        for _ in 0...n { key(125); usleep(60_000) }
+        key(36); usleep(200_000)
+    }
     func rightClick(_ p: NSPoint) { post(.mouseMoved, p); usleep(120_000); post(.rightMouseDown, p, .right); usleep(70_000); post(.rightMouseUp, p, .right) }
     func drag(_ a: NSPoint, _ b: NSPoint, slow: Bool = false) {
         post(.mouseMoved, a); usleep(120_000); post(.leftMouseDown, a); usleep(slow ? 400_000 : 120_000)
@@ -374,15 +373,5 @@ extension AppDelegate {
 
 // 测试用：视图把自己在窗口里的位置（左上角为原点）记在这里，场景测试按这个位置去点
 enum TestSpots {
-    static var rects: [String: CGRect] = [:]
     static var dragging = false   // 主页上有没有便签还停在"正在拖"的半透明样子
-}
-extension View {
-    func testSpot(_ key: String) -> some View {
-        background(GeometryReader { g in
-            Color.clear
-                .onAppear { TestSpots.rects[key] = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { _, r in TestSpots.rects[key] = r }
-        })
-    }
 }

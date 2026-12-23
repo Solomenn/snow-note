@@ -21,7 +21,7 @@ enum Snapshot {
                 FakeWallpaper(time: time)
                 VStack(spacing: 0) {
                     Rectangle().fill(Color.black.opacity(0.35)).frame(height: 24)
-                    DropView(store: store, motion: motion, onRetract: {}, onOpenMain: {},
+                    DropView(store: store, motion: motion, onRetract: {},
                              glass: false, time: time)
                 }
             }

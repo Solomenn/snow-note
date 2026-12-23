@@ -1,0 +1,151 @@
+import AppKit
+import SwiftUI
+
+// 右键菜单：雪景玻璃、桌面上的小便签、主页，三处的功能都在这里，界面上不放按钮。
+// 在字上右键时，菜单最下面还有剪切、拷贝、粘贴、全选。按住 Control 点左键也算右键。
+final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+    init(_ title: String, _ icon: String, on: Bool = false, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+        image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        state = on ? .on : .off
+    }
+    required init(coder: NSCoder) { fatalError() }
+    @objc private func fire() { run() }
+}
+
+// 菜单里的一行滑杆：雪景玻璃和主页上，天空里的字有多透明。往左更透明，拖的时候字当场变
+final class AlphaRow: NSView {
+    let slider = NSSlider(value: 0.88, minValue: 0.15, maxValue: 1, target: nil, action: nil)
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 230, height: 30))
+        let label = NSTextField(labelWithString: "天空的字")
+        label.font = .menuFont(ofSize: 0)
+        label.sizeToFit()
+        label.setFrameOrigin(NSPoint(x: 14, y: (30 - label.frame.height) / 2))
+        addSubview(label)
+        slider.controlSize = .small
+        slider.frame = NSRect(x: label.frame.maxX + 10, y: 5, width: 230 - label.frame.maxX - 24, height: 20)
+        slider.doubleValue = UserDefaults.standard.object(forKey: "skyAlpha") as? Double ?? 0.88
+        slider.isContinuous = true
+        slider.target = self
+        slider.action = #selector(moved)
+        addSubview(slider)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    @objc private func moved() { UserDefaults.standard.set(slider.doubleValue, forKey: "skyAlpha") }
+}
+
+// 主页上每张便签现在在窗口里的位置（左上角为原点），由便签自己报上来；右键时按它判断点的是哪一张
+enum Spots { static var rects: [String: CGRect] = [:] }
+extension View {
+    func spot(_ key: String) -> some View {
+        background(GeometryReader { g in
+            Color.clear
+                .onAppear { Spots.rects[key] = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { _, r in Spots.rects[key] = r }
+                .onDisappear { Spots.rects[key] = nil }
+        })
+    }
+}
+
+extension AppDelegate {
+    static var openMenu: NSMenu?   // 正弹着的菜单（测试用来找要点哪一项）
+
+    func installRightClick() {
+        rightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] e in
+            guard let self, let w = e.window else { return e }
+            if e.type == .leftMouseDown && !e.modifierFlags.contains(.control) { return e }
+            guard let m = self.menu(for: w, at: e.locationInWindow), let content = w.contentView else { return e }
+            if w === self.mainWindow { NSApp.activate(ignoringOtherApps: true) }
+            if !w.isKeyWindow { w.makeKey() }
+            // 点在字上：光标先进这块字，再加上剪切、拷贝、粘贴
+            let p = content.superview?.convert(e.locationInWindow, from: nil) ?? e.locationInWindow
+            if let tv = content.hitTest(p) as? NSTextView {
+                if w.firstResponder !== tv { w.makeFirstResponder(tv) }
+                if !m.items.isEmpty { m.addItem(.separator()) }
+                m.addItem(NSMenuItem(title: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: ""))
+                m.addItem(NSMenuItem(title: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: ""))
+                m.addItem(NSMenuItem(title: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: ""))
+                m.addItem(NSMenuItem(title: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: ""))
+            }
+            m.allowsContextMenuPlugIns = false
+            Self.openMenu = m
+            NSMenu.popUpContextMenu(m, with: e, for: content)
+            Self.openMenu = nil
+            return nil
+        }
+    }
+
+    private func menu(for w: NSWindow, at p: NSPoint) -> NSMenu? {
+        let m = NSMenu()
+        if w === drop.panel {
+            m.addItem(ActionItem("新建主便签", "snowflake") { self.newSnowOnGlass() })
+            m.addItem(ActionItem("新建小便签", "macwindow") { self.newSmallNote() })
+            m.addItem(.separator())
+            m.addItem(ActionItem("固定在桌面", "pin", on: drop.motion.pinned) { self.drop.togglePin() })
+            m.addItem(ActionItem("打开主页", "square.grid.2x2") { self.showMain() })
+            m.addItem(alphaRow())
+            m.addItem(.separator())
+            m.addItem(ActionItem("收回", "xmark") { self.drop.retract() })
+            if let n = store.current, !n.isBlank {
+                m.addItem(ActionItem("删除", "trash") { self.store.delete(n.id) })
+            }
+            return m
+        }
+        if let f = floats?.windows.values.first(where: { $0.panel === w }) {
+            let id = f.id
+            m.addItem(ActionItem("新建小便签", "macwindow") { self.store.newFloatingNote() })
+            m.addItem(ActionItem("打开主页", "square.grid.2x2") { self.showMain() })
+            m.addItem(.separator())
+            m.addItem(ActionItem("收回", "xmark") { self.store.retractSmall(id) })
+            m.addItem(ActionItem("删除", "trash") { self.store.delete(id) })
+            return m
+        }
+        guard w === mainWindow else { return nil }
+        func close(_ f: @escaping () -> Void) -> () -> Void { { withAnimation(.easeInOut(duration: 0.25)) { f() } } }
+        let here = CGPoint(x: p.x, y: w.frame.height - p.y)
+        let hit = here.y < 90 ? nil : Spots.rects.first { $0.key.hasPrefix("tile.") && $0.value.contains(here) }?.key.dropFirst(5)
+        if store.binOpen {
+            if let hit, let n = store.trash.first(where: { $0.id.uuidString == hit }) {
+                m.addItem(ActionItem("放回去", "arrow.uturn.backward", close { self.store.restore(n.id) }))
+                m.addItem(ActionItem("彻底删掉", "trash", close { self.store.erase(n.id) }))
+            } else {
+                m.addItem(ActionItem("回到便签", "chevron.left", close { self.store.binOpen = false }))
+            }
+            return m
+        }
+        if let hit, let n = store.notes.first(where: { $0.id.uuidString == hit }) {
+            if n.small {
+                m.addItem(ActionItem("开在桌面上", "macwindow", on: n.floating) { self.store.setFloating(n.id, !n.floating) })
+            } else {
+                m.addItem(ActionItem("放到雪景玻璃上", "snowflake", on: store.currentID == n.id, close { self.store.currentID = n.id }))
+            }
+            m.addItem(ActionItem("删除", "trash", close { self.store.delete(n.id) }))
+        } else {
+            m.addItem(ActionItem("新建主便签", "snowflake", close { self.store.newSnowNote() }))
+            m.addItem(ActionItem("新建小便签", "macwindow") { self.store.newFloatingNote() })
+            m.addItem(alphaRow())
+            if !store.trash.isEmpty {
+                m.addItem(.separator())
+                m.addItem(ActionItem("最近删除", "trash", close { self.store.binOpen = true }))
+            }
+        }
+        return m
+    }
+
+    private func alphaRow() -> NSMenuItem {
+        let i = NSMenuItem()
+        i.view = AlphaRow()
+        return i
+    }
+
+    // 玻璃上新建主便签：正在写的这张先存好（留在主页里），玻璃换成空白的，光标放在雪上；写了字才真的多出一张
+    func newSnowOnGlass() {
+        NotificationCenter.default.post(name: .snowFlush, object: nil)
+        store.currentID = nil
+        DispatchQueue.main.async { self.drop.motion.focusTick += 1 }
+    }
+}

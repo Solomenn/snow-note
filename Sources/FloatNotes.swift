@@ -22,14 +22,14 @@ final class FloatNotesManager {
         // 小窗上的鼠标：按住最上面那一条（右上角的 × 不算）就拖动
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in
             guard let self, let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
-            // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面；
-            // 最右边 34 点是 × 按钮，不算拖动的地方
+            if e.modifierFlags.contains(.control) { return e }   // 按住 Control 点 = 右键
+            // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面
             let p = e.locationInWindow
             if let edge = ResizeEdge.at(p, card: NSRect(origin: .zero, size: win.panel.frame.size).insetBy(dx: 10, dy: 10)) {
                 win.resize(edge, e)
                 return nil
             }
-            if p.y >= win.panel.frame.height - 10 - FloatNoteView.handle && p.x <= win.panel.frame.width - 10 - 34 {
+            if p.y >= win.panel.frame.height - 10 - FloatNoteView.handle {
                 win.panel.performDrag(with: e)
                 return nil
             }
@@ -158,7 +158,6 @@ struct FloatNoteView: View {
     @State private var snow: String
     @State private var pending: DispatchWorkItem?
     @FocusState private var focus: CardField?
-    @State private var hover = false
 
     static let width: CGFloat = 240      // 没拖过时的宽
     static let minWidth: CGFloat = 120
@@ -175,26 +174,12 @@ struct FloatNoteView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            // 最上面一条：按住拖动；鼠标在小窗上时，右上角浮出 ×，点它收回
-            HStack {
-                Spacer()
-                Button { store.retractSmall(id) } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(.white.opacity(0.7))
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(Color.white.opacity(0.12)))
-                }
-                .buttonStyle(.plain)
-                .opacity(hover ? 1 : 0.011)
-            }
-            .frame(height: FloatNoteView.handle)
-            .padding(.top, 4)
-            .padding(.trailing, -4)
+            // 最上面空着的一条：按住拖动。收回在右键菜单里
+            Color.clear.frame(height: FloatNoteView.handle + 4)
             FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
                      lineHeight: 19, charsPerLine: max(1, Int((dims.w - 14) / 14)), minLines: 1, maxLines: 14,
                      fill: dims.h != nil)
-                .testSpot("floattext.\(id)")
+                .spot("floattext.\(id)")
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)
@@ -211,7 +196,6 @@ struct FloatNoteView: View {
             .stroke(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.8))
         .overlay(ResizeCursors())
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .padding(10)   // 给阴影留地方
         .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
         .onAppear {

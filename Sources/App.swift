@@ -59,9 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             b.action = #selector(clicked(_:))
             b.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        drop = DropController(store: store, openMain: { [weak self] in
-            self?.showMain()   // 玻璃留在原处，不收
-        }, newFloat: { [weak self] in self?.newSmallNote() })
+        drop = DropController(store: store)
+        installRightClick()
         updateIcon(nudge: false)
         // 便签每变一次都会到这里；只有"有没有没做完的当前事项"真的变了，才重画图标
         sub = store.objectWillChange.sink { [weak self] _ in
@@ -99,8 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if CommandLine.arguments.contains("--demo") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.toggleDrop() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { self.drop.hoverHeaderForDemo() }  // 演示：鼠标移到玻璃顶上
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.drop.clickPlusForDemo() }      // 演示：用鼠标真的点一次 +
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.newSmallNote() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.showMain() }
         }
     }
@@ -109,9 +107,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var isLit: Bool { !(store.current?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) }
     var shownLit: Bool?
 
-    // 雪景玻璃上的 +：新建一张空白便签钉到桌面上，光标放进去；没钉住的雪景玻璃先收回去
     private var firstClickMonitor: Any?
+    var rightClickMonitor: Any?
 
+    // 雪景玻璃右键"新建小便签"：开一张空白的在桌面上，光标放进去；没固定的雪景玻璃先收回去
     func newSmallNote() {
         if !drop.motion.pinned { drop.retract() }
         store.newFloatingNote()
@@ -145,9 +144,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showMenu() {
         let m = NSMenu()
-        let open = NSMenuItem(title: "打开便签主页", action: #selector(openMain), keyEquivalent: "")
+        let open = NSMenuItem(title: "打开主页", action: #selector(openMain), keyEquivalent: "")
         open.target = self
+        open.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
         m.addItem(open)
+        m.addItem(ActionItem("新建主便签", "snowflake") {
+            if !self.drop.isShown { self.toggleDrop() }
+            self.newSnowOnGlass()
+        })
+        m.addItem(ActionItem("新建小便签", "macwindow") { self.newSmallNote() })
+        m.addItem(.separator())
         let login = NSMenuItem(title: "开机时启动", action: #selector(toggleLogin), keyEquivalent: "")
         login.target = self
         login.state = SMAppService.mainApp.status == .enabled ? .on : .off
@@ -258,7 +264,7 @@ final class DropController {
     // 没钉住时，窗口左边离积雪图标中线多远；没拖过左右边就是 nil（玻璃正对着图标居中）
     private var dropOffset: CGFloat? = (UserDefaults.standard.object(forKey: "glassOffset") as? Double).map { CGFloat($0) }
 
-    init(store: Store, openMain: @escaping () -> Void, newFloat: @escaping () -> Void = {}) {
+    init(store: Store) {
         self.store = store
         panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 300),
                          styleMask: [.borderless, .nonactivatingPanel],
@@ -291,10 +297,7 @@ final class DropController {
         panel.level = motion.pinned ? .floating : .statusBar
 
         let root = DropView(store: store, motion: motion,
-                            onRetract: { [weak self] in self?.retract() },
-                            onOpenMain: openMain,
-                            onTogglePin: { [weak self] in self?.togglePin() },
-                            onNewFloat: newFloat)
+                            onRetract: { [weak self] in self?.retract() })
             .environment(\.colorScheme, .dark)
         host = FirstClickHostingView(rootView: AnyView(root))
         panel.contentView = host
@@ -312,7 +315,7 @@ final class DropController {
     }
 
     static func measureCard(_ store: Store, _ motion: DropMotion) -> CGFloat {
-        let v = NSHostingView(rootView: CardView(store: store, motion: motion, onOpenMain: {}, glass: false, time: 0)
+        let v = NSHostingView(rootView: CardView(store: store, motion: motion, glass: false, time: 0)
             .environment(\.colorScheme, .dark))
         return ceil(v.fittingSize.height)
     }
@@ -390,14 +393,14 @@ final class DropController {
         if mouseMonitor == nil {
             // 按住玻璃顶上日期那一行拖：整块玻璃跟着走，放到哪里都行。没钉住时，一拖就钉住。
             mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] e in
-                guard let self, e.window === self.panel else { return e }
+                guard let self, e.window === self.panel, !e.modifierFlags.contains(.control) else { return e }
                 let p = e.locationInWindow
                 if let edge = ResizeEdge.at(p, card: self.cardInWindow) { self.resize(edge, e); return nil }
                 let cardTop = self.panel.frame.height - 6
                 let left = DropView.margin
                 let inHeader = p.y <= cardTop && p.y >= cardTop - 44
-                    && p.x >= left && p.x <= left + self.motion.width - CardView.buttonsWidth   // 右边那几个按钮不算
-                guard inHeader, !self.motion.adjusting else { return e }   // 滑杆出现时，这一条先让给滑杆
+                    && p.x >= left && p.x <= left + self.motion.width
+                guard inHeader else { return e }
                 // 自己跟着鼠标挪玻璃（系统的 performDrag 不等松手就返回，没法知道最后往哪推了）
                 let wasPinned = self.motion.pinned
                 let start = self.panel.screenPoint(e), origin = self.panel.frame.origin
@@ -436,31 +439,6 @@ final class DropController {
         }
     }
 
-    // 演示用：把鼠标移到玻璃顶上那一条（三个按钮所在的地方）
-    func hoverHeaderForDemo() {
-        let x = panel.frame.minX + DropView.margin + motion.width - 60
-        let y = panel.frame.maxY - 6 - 25
-        let screenH = NSScreen.screens.first?.frame.height ?? 0
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: x, y: screenH - y),
-                mouseButton: .left)?.post(tap: .cghidEventTap)
-    }
-
-    // 演示用：算出 + 按钮在屏幕上的位置，用系统鼠标事件真的点一下（按下、松开）
-    func clickPlusForDemo() {
-        let left = panel.frame.minX + DropView.margin
-        let top = panel.frame.maxY - 6
-        // + 是右上角三个按钮里最左边那个：右边距 16，按钮 24 宽、间隔 8
-        let x = left + motion.width - 16 - 24 * 3 - 8 * 2 + 12
-        let y = top - 13 - 12
-        // 系统鼠标事件的坐标原点在主屏幕左上角，y 向下
-        let screenH = NSScreen.screens.first?.frame.height ?? 0
-        let pt = CGPoint(x: x, y: screenH - y)
-        for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: .left)?.post(tap: .cghidEventTap)
-            usleep(60_000)
-        }
-    }
-
     // 点到玻璃外面的地方就收回去（钉住时不加）
     private func addClickMonitor() {
         guard clickMonitor == nil else { return }
@@ -477,7 +455,6 @@ final class DropController {
     func retract() {
         Store.trace("retract isShown=\(isShown)")
         guard isShown else { return }
-        motion.adjusting = false
         motion.editing = false
         panel.makeFirstResponder(nil)   // 交出键盘：收回去以后，打的字不会再进这块看不见的玻璃
         panel.resignKey()

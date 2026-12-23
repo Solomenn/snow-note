@@ -52,7 +52,8 @@ extension Note {
 
 // 所有便签 + 哪一张是"当前便签"（落下来的玻璃上显示的那张）。存在 ~/Library/Application Support/SnowNote/notes.json
 final class Store: ObservableObject {
-    @Published var trash: [Note] = [] { didSet { scheduleSave() } }   // 删掉的便签，新删的在前
+    @Published var binOpen = false   // 主页正在看"最近删除"
+    @Published var trash: [Note] = [] { didSet { scheduleSave(); if trash.isEmpty && binOpen { binOpen = false } } }   // 删掉的便签，新删的在前
     @Published var notes: [Note] = [] { didSet { scheduleSave(); traceChange(oldValue) } }
     // 测试用：设了 traceFile 时，每次有便签的字变了，就把变化和调用栈写进这个文件
     static var traceFile: String?
@@ -155,7 +156,7 @@ final class Store: ObservableObject {
         return n.id
     }
 
-    // 删一张：写了字的放进 trash（主页顶上的垃圾桶），能放回去；一个字都没有的直接没了
+    // 删一张：写了字的放进 trash（主页右键"最近删除"），能放回去；一个字都没有的直接没了
     func delete(_ id: UUID) {
         NotificationCenter.default.post(name: .snowFlush, object: nil)   // 刚打的、还没存的字先存好
         guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
@@ -215,6 +216,7 @@ final class Store: ObservableObject {
 
     // 主页上的 +：新建一张雪景便签，光标放进它的雪上
     func newSnowNote() {
+        binOpen = false
         pendingFocus = add()
     }
 

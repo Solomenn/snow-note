@@ -13,7 +13,6 @@ struct MainView: View {
     var glass = true
     var time: Double? = nil
     @State private var dragging: UUID?
-    @State private var binOpen = false   // 正在看垃圾桶
     private let cols = [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 22, alignment: .top)]
 
     // 段头：只有一个图标
@@ -23,41 +22,21 @@ struct MainView: View {
             .foregroundColor(.white.opacity(0.55))
     }
 
-    private func addButton(_ name: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            KindIcon(name: name, plus: true, size: 13)
-                .foregroundColor(Palette.deep)
-                .frame(width: 30, height: 30)
-                .background(Circle().fill(Palette.snowTop))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 10) {
-                Text("便签")
+                if store.binOpen {
+                    Button { withAnimation(.easeInOut(duration: 0.25)) { store.binOpen = false } } label: {
+                        Image(systemName: "chevron.left").font(.system(size: 16, weight: .semibold)).foregroundColor(.white.opacity(0.7))
+                            .frame(width: 24, height: 30).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .spot("main.back")
+                }
+                Text(store.binOpen ? "最近删除" : "便签")
                     .font(Fonts.round(26))
                     .foregroundColor(.white.opacity(0.92))
                 Spacer()
-                // 垃圾桶：里面有东西才出现。点一下，下面换成删掉的便签；再点一下回来
-                if !store.trash.isEmpty {
-                    Button { withAnimation(.easeOut(duration: 0.2)) { binOpen.toggle() } } label: {
-                        Image(systemName: binOpen ? "trash.fill" : "trash")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundColor(.white.opacity(binOpen ? 0.95 : 0.55))
-                            .frame(width: 30, height: 30)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .testSpot("main.bin")
-                }
-                // 雪花加号：新建一张主便签，光标在它的雪上；小窗加号：新建一张小便签，开在桌面上
-                addButton("snowflake") { withAnimation(.easeOut(duration: 0.2)) { binOpen = false; store.newSnowNote() } }
-                    .testSpot("main.plus")
-                addButton("macwindow") { store.newFloatingNote() }
-                    .testSpot("main.plusSmall")
             }
             .padding(.horizontal, 32)
             .padding(.top, 40)
@@ -70,12 +49,10 @@ struct MainView: View {
             let smallNotes = store.notes.filter { $0.small && !$0.isBlank }
                 .sorted { a, b in a.floating && !b.floating }
             ScrollView {
-                if binOpen && !store.trash.isEmpty {
+                if store.binOpen {
                     LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
                         ForEach(store.trash) { n in
-                            BinTile(note: n,
-                                    restore: { withAnimation { store.restore(n.id); if store.trash.isEmpty { binOpen = false } } },
-                                    erase: { withAnimation { store.erase(n.id); if store.trash.isEmpty { binOpen = false } } })
+                            BinTile(note: n)
                         }
                     }
                     .padding(.horizontal, 32)
@@ -89,10 +66,6 @@ struct MainView: View {
                             NoteTile(
                                 note: store.binding(note.id),
                                 isCurrent: store.currentID == note.id,
-                                setCurrent: {
-                                    withAnimation(.easeInOut(duration: 0.3)) { store.currentID = note.id }
-                                },
-                                delete: { withAnimation { store.delete(note.id) } },
                                 autoFocus: store.pendingFocus == note.id,
                                 focused: { store.pendingFocus = nil }
                             )
@@ -104,8 +77,7 @@ struct MainView: View {
                         sectionIcon("macwindow")
                         LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
                             ForEach(smallNotes) { note in
-                                SmallTile(note: store.binding(note.id),
-                                          delete: { withAnimation { store.delete(note.id) } })
+                                SmallTile(note: store.binding(note.id))
                                     .modifier(Reorder(id: note.id, store: store, dragging: $dragging))
                             }
                         }
@@ -140,8 +112,6 @@ struct NoteTile: View {
     @AppStorage("skyAlpha") private var skyAlpha = 0.88   // 和雪景玻璃上的字一样透明
     @Binding var note: Note
     let isCurrent: Bool
-    let setCurrent: () -> Void
-    let delete: () -> Void
     var autoFocus = false          // 主页 + 刚新建的这张：出现时光标直接放进它的雪上
     var focused: () -> Void = {}   // 光标放进去以后调用一次（清掉 Store 里记的那张）
     @State private var hover = false
@@ -152,28 +122,7 @@ struct NoteTile: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Spacer()
-                Button(action: setCurrent) {
-                    Image(systemName: "snowflake")   // 雪花：让这张显示在雪景玻璃上
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white.opacity(isCurrent ? 0.95 : 0.5))
-                }
-                .buttonStyle(.plain)
-                .opacity(isCurrent || hover ? 1 : 0.011)
-                .testSpot("snowflake.\(note.id)")
-
-                Button(action: delete) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white.opacity(0.5))
-                }
-                .buttonStyle(.plain)
-                .opacity(hover ? 1 : 0.011)
-                .testSpot("trash.\(note.id)")
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
+            Color.clear.frame(height: 26).contentShape(Rectangle())
 
             // 玻璃上的字
             editor($skyDraft, font: .system(size: 13), color: .white.opacity(skyAlpha), height: 56, fx: .sky)
@@ -195,7 +144,7 @@ struct NoteTile: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .stroke(Color.white.opacity(isCurrent ? 0.35 : 0.1), lineWidth: isCurrent ? 1 : 0.5))
         .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
-        .testSpot("tile.\(note.id)")
+        .spot("tile.\(note.id)")
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onAppear {
             snowDraft = note.text
@@ -306,7 +255,6 @@ struct Reorder: ViewModifier {
 // 右上角两个图标：小窗（在桌面上打开 / 收回，开着时是亮的）、垃圾桶（删除）。
 struct SmallTile: View {
     @Binding var note: Note
-    let delete: () -> Void
     @State private var hover = false
     @State private var snowDraft = ""
     @State private var pending: DispatchWorkItem?
@@ -314,29 +262,10 @@ struct SmallTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 12) {
-                Spacer()
-                Button { note.floating.toggle() } label: {
-                    Image(systemName: "macwindow")   // 亮 = 开在桌面上，暗 = 没开
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white.opacity(note.floating ? 0.95 : 0.5))
-                }
-                .buttonStyle(.plain)
-                .opacity(note.floating || hover ? 1 : 0.011)
-                .testSpot("window.\(note.id)")
-                Button(action: delete) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.white.opacity(0.5))
-                }
-                .buttonStyle(.plain)
-                .opacity(hover ? 1 : 0.011)
-                .testSpot("trash.\(note.id)")
-            }
-            .padding(.horizontal, 4)
+            Color.clear.frame(height: 14).contentShape(Rectangle())
             FreeText(text: $snowDraft, font: .system(size: 14), color: .white.opacity(0.92),
                      lineHeight: 19, charsPerLine: 17, minLines: 1, maxLines: 10)
-                .testSpot("smalltext.\(note.id)")
+                .spot("smalltext.\(note.id)")
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)
@@ -353,7 +282,7 @@ struct SmallTile: View {
             .stroke(LinearGradient(colors: [.white.opacity(note.floating ? 0.5 : 0.3), .white.opacity(0.06)],
                                    startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-        .testSpot("tile.\(note.id)")
+        .spot("tile.\(note.id)")
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .onAppear { snowDraft = note.text }
         .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in
@@ -378,25 +307,16 @@ struct SmallTile: View {
     }
 }
 
-// 垃圾桶里的一张便签：只能看，不能改。右上角两个按钮：放回去、彻底删掉。
+// "最近删除"里的一张便签：只能看，不能改。放回去、彻底删掉在右键菜单里。
 struct BinTile: View {
     let note: Note
-    let restore: () -> Void
-    let erase: () -> Void
     @State private var hover = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Spacer()
-                button("arrow.uturn.backward", restore).testSpot("restore.\(note.id)")
-                button("xmark", erase)
-            }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
             words(note.small ? note.text : note.sky, Font.system(size: 13), .white.opacity(0.88))
                 .padding(.horizontal, 15)
-                .padding(.top, 6)
+                .padding(.top, 20)
                 .padding(.bottom, 14)
             if !note.small {
                 words(note.text, Fonts.round(14, .medium), Palette.snowInk)
@@ -406,10 +326,10 @@ struct BinTile: View {
                     .background(SnowLedge(seed: Double(note.seq)))
             }
         }
-        .background(Color.white.opacity(0.07))
+        .background(Color.white.opacity(hover ? 0.1 : 0.07))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.8))
-        .opacity(hover ? 1 : 0.88)
+        .spot("tile.\(note.id)")
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
     }
 
@@ -419,16 +339,5 @@ struct BinTile: View {
             .foregroundColor(color)
             .lineLimit(6)
             .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func button(_ name: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: name)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundColor(.white.opacity(0.8))
-                .frame(width: 18, height: 18)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
