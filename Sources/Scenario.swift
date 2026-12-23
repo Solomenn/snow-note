@@ -205,7 +205,9 @@ extension AppDelegate {
                 ("04 删", { for _ in 0..<4 { self.key(51); usleep(260_000) } }),
                 ("05 玻璃上写", { self.click(self.glassPoint); usleep(400_000); slow("今天慢慢来不着急") }),
                 ("06 删", { for _ in 0..<3 { self.key(51); usleep(260_000) } }),
-                ("07 收回再打开", { self.key(53); usleep(900_000); self.click(self.menuIcon) }),
+                ("07 收回再打开", {
+                    try? ("系统减弱动态效果=\(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)\n" + FX.log.joined(separator: "\n")).write(toFile: "/tmp/film/fx.txt", atomically: true, encoding: .utf8)
+                    self.key(53); usleep(900_000); self.click(self.menuIcon) }),
             ]
         } else if part == 4 {
             steps = [

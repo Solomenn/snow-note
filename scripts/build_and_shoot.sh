@@ -71,5 +71,6 @@ for i in $(seq 1 42); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 wait $REC || true
 ls -l shots/film.mov || true
+cp /tmp/film/fx.txt shots/ || true
 
 exit 0

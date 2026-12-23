@@ -7,6 +7,13 @@ import SwiftUI
 // 输入法还在打拼音时不出效果，字真正落下来才出。系统打开了"减弱动态效果"时全部不出。
 enum TypeStyle { case snow, sky }
 
+enum FX {
+    static var force = false          // 录屏测试用：不管系统的"减弱动态效果"
+    static var on: Bool { force || !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var log: [String] = []     // 录屏测试用：每次写字有没有出效果
+    static func note(_ s: @autoclosure () -> String) { if force { log.append(s()) } }
+}
+
 // 玻璃上每写一次字，记下位置和时刻；SnowField 画雪片时，把离这里近的雪片往外推一下
 final class Gusts {
     struct Gust { let p: CGPoint; let t: Double }
@@ -65,7 +72,10 @@ final class TypeFXView: NSView {
         wantsLayer = true
         layer?.masksToBounds = false
         observer = NotificationCenter.default.addObserver(forName: NSText.didChangeNotification, object: nil, queue: nil) { [weak self] n in
-            guard let self, let tv = n.object as? NSTextView, self.isMine(tv) else { return }
+            guard let self, let tv = n.object as? NSTextView else { return }
+            let mine = self.isMine(tv)
+            FX.note("\(self.style) 收到改字 是我的=\(mine) 窗口=\(self.window != nil) 我=\(self.convert(self.bounds, to: nil)) 框=\((tv.enclosingScrollView ?? tv).convert((tv.enclosingScrollView ?? tv).bounds, to: nil)) 新版排字=\(tv.textLayoutManager != nil)")
+            guard mine else { return }
             self.textView = tv
             self.changed(tv)
         }
@@ -103,7 +113,7 @@ final class TypeFXView: NSView {
         if tv.hasMarkedText() { return }
         let old = committed, new = tv.string as NSString
         committed = new.copy() as! NSString
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return }
+        if !FX.on { return }
 
         // 前面相同的、后面相同的都去掉，剩下的就是删掉的和新写的
         var a = 0
@@ -133,7 +143,8 @@ final class TypeFXView: NSView {
         }
         guard !pieces.isEmpty else { return }
         for (r, sub) in pieces {
-            guard let box = rect(tv, r) else { continue }
+            guard let box = rect(tv, r) else { FX.note("量不到「\(sub)」 \(tv.firstRect(forCharacterRange: r, actualRange: nil))"); continue }
+            FX.note("写「\(sub)」 位置=\(box)")
             let look = look(tv, r.location)
             if style == .sky {
                 ghost(sub, box, look.0, look.1, blur: 5, from: 0.95, scale: 1.3, time: 0.4)

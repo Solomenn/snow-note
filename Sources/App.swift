@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--scenario"), i + 1 < args.count { runScenario(part: 1, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario2"), i + 1 < args.count { runScenario(part: 2, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario3"), i + 1 < args.count { runScenario(part: 3, dir: args[i + 1]) }
-        if args.contains("--film") { runScenario(part: 5, dir: "/tmp/film") }
+        if args.contains("--film") { FX.force = true; runScenario(part: 5, dir: "/tmp/film") }
         if let i = args.firstIndex(of: "--scenario4"), i + 1 < args.count { runScenario(part: 4, dir: args[i + 1]) }
 
         if CommandLine.arguments.contains("--demo") {
@@ -376,7 +376,7 @@ final class DropController {
         DispatchQueue.main.async {
             withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) { self.motion.pull = 1 }
             // 快停住时，雪面鼓一下，再晃两下停稳
-            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            if FX.on {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
                     withAnimation(.easeOut(duration: 0.12)) { self.motion.settle = 0.07 }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
