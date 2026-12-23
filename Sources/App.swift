@@ -50,8 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             b.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         drop = DropController(store: store, openMain: { [weak self] in
-            self?.drop.retract()
-            self?.showMain()
+            self?.showMain()   // 玻璃留在原处，不收
         }, newFloat: { [weak self] in self?.newSmallNote() })
         updateIcon(nudge: false)
         // 便签每变一次都会到这里；只有"有没有没做完的当前事项"真的变了，才重画图标
@@ -232,7 +231,6 @@ final class DropController {
     var host: NSHostingView<AnyView>!
     private(set) var isShown = false
     private var clickMonitor: Any?
-    private var localClickMonitor: Any?
     private var keyMonitor: Any?
     private var anchor: NSRect = .zero
     private var subs: [AnyCancellable] = []
@@ -436,19 +434,11 @@ final class DropController {
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.retract()
         }
-        // 点到本应用自己的别的窗口（主页、桌面上的小便签）也算点别处
-        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
-            guard let self else { return e }
-            if let w = e.window, w !== self.panel, !(w.className.contains("StatusBar")) { self.retract() }
-            return e
-        }
     }
 
     private func removeClickMonitor() {
         if let m = clickMonitor { NSEvent.removeMonitor(m) }
         clickMonitor = nil
-        if let m = localClickMonitor { NSEvent.removeMonitor(m) }
-        localClickMonitor = nil
     }
 
     func retract() {

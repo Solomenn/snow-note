@@ -41,7 +41,7 @@ extension AppDelegate {
                     self.click(self.menuIcon); usleep(900_000); self.move(self.headerPoint); usleep(400_000)
                     self.click(self.gridPoint)
                 }),
-                ("12 主页点 +，打字", { self.click(self.mainPlus); usleep(800_000); self.type("新的雪景便签") }),
+                ("12 按 Esc 收回玻璃，主页点雪花加号，打字", { self.key(53); usleep(700_000); self.click(self.mainPlus); usleep(800_000); self.type("新的雪景便签") }),
                 ("13 主页上没挂在玻璃上的那张雪景便签：移上去，点雪花", {
                     guard let id = self.onMain({ self.store.notes.first { !$0.small && $0.id != self.store.currentID }?.id }) else { return }
                     self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
@@ -113,7 +113,7 @@ extension AppDelegate {
                     self.move(self.center(self.mainSpot("tile.\(id)"))); usleep(500_000)
                     self.click(self.center(self.mainSpot("trash.\(id)")))
                 }),
-                ("16 点积雪图标，看玻璃", { self.click(self.menuIcon) }),
+                ("16 什么都不点：玻璃应该一直还在", {}),
                 ("17 在玻璃的雪上打字", { self.click(self.snowPoint); usleep(500_000); self.type("删了以后新写的") }),
                 ("18 按 Esc", { self.key(53) }),
                 ("19 主页点 + 两次，各打一段字", {
@@ -174,8 +174,7 @@ extension AppDelegate {
                     let p = self.onMain { NSPoint(x: w.panel.frame.midX, y: w.panel.frame.minY + 13) }
                     self.drag(p, NSPoint(x: p.x, y: p.y + 60))
                 }),
-                ("33 点积雪图标、点小窗加号，打字，0.1 秒后就退出", {
-                    self.click(self.menuIcon); usleep(900_000)
+                ("33 玻璃上点小窗加号，打字，0.1 秒后就退出", {
                     self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
                     self.type("最后一句"); usleep(100_000)
                     DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -185,6 +184,7 @@ extension AppDelegate {
             steps = [
                 ("41 重新打开应用后的样子", {}),
                 ("42 打开主页", { DispatchQueue.main.sync { self.showMain() } }),
+                ("43 点积雪图标，看玻璃的大小", { self.click(self.menuIcon) }),
             ]
         } else {
             steps = [
