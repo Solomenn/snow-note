@@ -59,4 +59,17 @@ PID=$!
 for i in $(seq 1 30); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario_b/notes.json 2>/dev/null || true
+# 录屏：写字时的动画
+rm -rf "$HOME/Library/Application Support/SnowNote"
+defaults delete com.solomenn.snownote 2>/dev/null || true
+screencapture -v -V 45 shots/film.mov &
+REC=$!
+sleep 2
+./build/SnowNote.app/Contents/MacOS/SnowNote --film &
+PID=$!
+for i in $(seq 1 42); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+kill $PID 2>/dev/null || true
+wait $REC || true
+ls -l shots/film.mov || true
+
 exit 0

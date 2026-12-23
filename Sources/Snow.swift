@@ -7,18 +7,22 @@ struct SnowField: View {
     var count: Int = 40
     var time: Double? = nil
     var paused: Bool = false
+    var gusts: Gusts? = nil   // 玻璃上写字时吹开雪片；不用就是 nil
 
     var body: some View {
         if let time {
-            canvas(time)
+            canvas(time, .zero)
         } else {
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: paused)) { ctx in
-                canvas(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000))
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { ctx in
+                GeometryReader { geo in
+                    canvas(ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000), geo.frame(in: .global).origin)
+                }
             }
         }
     }
 
-    private func canvas(_ t: Double) -> some View {
+    // origin：这片雪的左上角在窗口里的位置（吹开雪片的位置是按窗口记的）
+    private func canvas(_ t: Double, _ origin: CGPoint) -> some View {
         Canvas { g, size in
             var s: UInt64 = 0x9E37_79B9_7F4A_7C15
             func rnd() -> Double {
@@ -35,8 +39,12 @@ struct SnowField: View {
                 let r = bokeh ? 3.5 + depth * 3 : 0.5 + depth * 1.5
                 let speed = 5 + depth * 20
                 let span = size.height + 20
-                let y = (y0 + t * speed).truncatingRemainder(dividingBy: span) - 10
-                let x = x0 + sin(t * wobble + phase) * (3 + depth * 8)
+                var y = (y0 + t * speed).truncatingRemainder(dividingBy: span) - 10
+                var x = x0 + sin(t * wobble + phase) * (3 + depth * 8)
+                if let gusts, !gusts.list.isEmpty {
+                    let o = gusts.push(x: x + Double(origin.x), y: y + Double(origin.y), t: t)
+                    x += o.0; y += o.1
+                }
                 let rect = CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)
                 if bokeh {
                     g.fill(Path(ellipseIn: rect),

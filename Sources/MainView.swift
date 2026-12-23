@@ -150,14 +150,14 @@ struct NoteTile: View {
             .padding(.top, 12)
 
             // 玻璃上的字
-            editor($skyDraft, font: .system(size: 13), color: .white.opacity(skyAlpha), height: 56)
+            editor($skyDraft, font: .system(size: 13), color: .white.opacity(skyAlpha), height: 56, fx: .sky)
                 .focused($focus, equals: .sky)
                 .padding(.horizontal, 9)
                 .padding(.top, 8)
                 .padding(.bottom, 12)
 
             // 雪上的字
-            editor($snowDraft, font: Fonts.round(14, .medium), color: Palette.snowInk, height: 96)
+            editor($snowDraft, font: Fonts.round(14, .medium), color: Palette.snowInk, height: 96, fx: .snow)
                 .focused($focus, equals: .snow)
                 .padding(.horizontal, 9)
                 .padding(.top, 14)
@@ -195,7 +195,7 @@ struct NoteTile: View {
         }
     }
 
-    private func editor(_ text: Binding<String>, font: Font, color: Color, height: CGFloat) -> some View {
+    private func editor(_ text: Binding<String>, font: Font, color: Color, height: CGFloat, fx: TypeStyle) -> some View {
         ZStack(alignment: .topLeading) {
             TextEditor(text: text)
                 .font(font)
@@ -204,6 +204,7 @@ struct NoteTile: View {
                 .scrollContentBackground(.hidden)
                 .scrollIndicators(.never)
                 .frame(height: height)
+                .overlay(TypeFX(style: fx, text: text.wrappedValue).allowsHitTesting(false))
         }
     }
 

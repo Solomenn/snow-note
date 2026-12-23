@@ -11,6 +11,8 @@ final class DropMotion: ObservableObject {
     @Published var visible = false
     @Published var editing = false
     @Published var focusTick = 0
+    @Published var settle: CGFloat = 0   // 玻璃落下来停住时，雪面晃一下：0 = 平时，正数 = 雪面鼓起来一点
+    let gusts = Gusts()
     @Published var adjusting = false   // 顶上那一条左边正显示着"玻璃上的字有多透明"的滑杆
     @Published var pinned = UserDefaults.standard.bool(forKey: "pinned")
     // 玻璃的宽，和被拖成的高；高没拖过就是 nil（跟着字数变）。存在 UserDefaults 里
@@ -149,7 +151,8 @@ struct CardView: View {
 
             // 玻璃上的字
             FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(skyAlpha),
-                     lineHeight: 19, charsPerLine: max(1, Int((motion.width - 32) / 14)), minLines: 1, maxLines: skyMaxLines)
+                     lineHeight: 19, charsPerLine: max(1, Int((motion.width - 32) / 14)), minLines: 1, maxLines: skyMaxLines,
+                     fx: .sky, gusts: motion.gusts)
                 .focused($focus, equals: .sky)
                 .padding(.horizontal, 11)
                 .padding(.top, 10)
@@ -160,13 +163,13 @@ struct CardView: View {
             // 雪上的字
             FreeText(text: $snowText, font: Fonts.round(17, .medium), color: Palette.snowInk,
                      lineHeight: 23, charsPerLine: max(1, Int((motion.width - 36) / 17)), minLines: 2, maxLines: 12,
-                     fill: motion.fixedHeight != nil)
+                     fill: motion.fixedHeight != nil, fx: .snow)
                 .focused($focus, equals: .snow)
                 .padding(.horizontal, 13)
                 .padding(.top, 18)
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(SnowLedge(seed: Double(note?.seq ?? 3)))
+                .background(SnowLedge(seed: Double(note?.seq ?? 3)).scaleEffect(x: 1, y: 1 + motion.settle, anchor: .bottom))
                 .contentShape(Rectangle())
                 .onTapGesture { focus = .snow }
         }
@@ -239,7 +242,7 @@ struct CardView: View {
         ZStack {
             if glass { VisualEffect() }
             Palette.deep.opacity(glass ? 0.55 : 0.72)
-            SnowField(count: 36, time: time, paused: paused)
+            SnowField(count: 36, time: time, paused: paused, gusts: motion.gusts)
             GrainOverlay(opacity: 0.035)
         }
     }
@@ -263,6 +266,9 @@ struct FreeText: View {
     let minLines: Int
     let maxLines: Int
     var fill = false   // true：不按字数算高度，占满剩下的地方（便签的高度被拖过以后）
+    var fx: TypeStyle? = nil   // 写字时画面的反应；nil 就是没有
+    var gusts: Gusts? = nil
+    @State private var shown: CGFloat?   // 外框现在的高：字变多变少时，慢慢变到新的高度
 
     var body: some View {
         TextEditor(text: $text)
@@ -271,8 +277,13 @@ struct FreeText: View {
             .tint(color)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.never)
+            .overlay { if let fx { TypeFX(style: fx, text: text, gusts: gusts).allowsHitTesting(false) } }
+            // 里面的文字框马上变到新高度（不然会先滚上去再滚回来），外框再慢慢跟上
             .frame(height: fill ? nil : height)
+            .frame(height: fill ? nil : (shown ?? height), alignment: .top)
             .frame(maxHeight: fill ? .infinity : nil)
+            .onAppear { shown = height }
+            .onChange(of: height) { _, h in withAnimation(.easeOut(duration: 0.2)) { shown = h } }
     }
 
     private var height: CGFloat {

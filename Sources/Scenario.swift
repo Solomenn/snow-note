@@ -195,6 +195,18 @@ extension AppDelegate {
                     DispatchQueue.main.async { NSApp.terminate(nil) }
                 }),
             ]
+        } else if part == 5 {
+            // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
+            func slow(_ s: String) { for c in s { self.type(String(c)); usleep(230_000) } }
+            steps = [
+                ("01 打开", { usleep(1_200_000); self.click(self.menuIcon) }),
+                ("02 雪上写", { self.click(self.snowPoint); usleep(400_000); slow("把论文第三章改完") }),
+                ("03 换行再写", { self.key(36); usleep(300_000); self.key(36); usleep(300_000); slow("晚上跑步") }),
+                ("04 删", { for _ in 0..<4 { self.key(51); usleep(260_000) } }),
+                ("05 玻璃上写", { self.click(self.glassPoint); usleep(400_000); slow("今天慢慢来不着急") }),
+                ("06 删", { for _ in 0..<3 { self.key(51); usleep(260_000) } }),
+                ("07 收回再打开", { self.key(53); usleep(900_000); self.click(self.menuIcon) }),
+            ]
         } else if part == 4 {
             steps = [
                 ("41 重新打开应用后的样子", {}),
@@ -209,7 +221,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
