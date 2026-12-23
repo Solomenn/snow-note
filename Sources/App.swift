@@ -391,7 +391,7 @@ final class DropController {
         }
         if !motion.pinned { addClickMonitor() }
         if mouseMonitor == nil {
-            // 按住玻璃顶上日期那一行拖：整块玻璃跟着走，放到哪里都行。没钉住时，一拖就钉住。
+            // 按住玻璃最上面那一条拖：整块玻璃跟着走，放到哪里都行。没钉住时，一拖就钉住。
             mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] e in
                 guard let self, e.window === self.panel, !e.modifierFlags.contains(.control) else { return e }
                 let p = e.locationInWindow

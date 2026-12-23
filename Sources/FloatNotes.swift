@@ -4,7 +4,7 @@ import Combine
 
 // 钉在桌面上的便签：每张 floating 为 true 的便签，各开一块浮在最上层的磨砂透明小窗。
 // 小窗里只有一块字、一种字体，能直接改，和主页同步。
-// 按住小窗最上面那一条可以拖到任何位置；鼠标移到小窗上，右上角浮出 ×，点它收回（floating 变成 false，小窗关掉）。
+// 按住小窗最上面那一条可以拖到任何位置；右键菜单里选"收回"，floating 变成 false，小窗关掉。
 // 右键是系统正常的菜单（拷贝、粘贴等），不做别的事。
 final class FloatNotesManager {
     let store: Store
@@ -19,7 +19,7 @@ final class FloatNotesManager {
         sub = store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.sync() }
         }
-        // 小窗上的鼠标：按住最上面那一条（右上角的 × 不算）就拖动
+        // 小窗上的鼠标：按住最上面那一条就拖动
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in
             guard let self, let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
             if e.modifierFlags.contains(.control) { return e }   // 按住 Control 点 = 右键

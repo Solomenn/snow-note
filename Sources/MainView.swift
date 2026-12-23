@@ -105,9 +105,9 @@ struct MainView: View {
     }
 }
 
-// 主页上的一张便签：和菜单栏落下来的那块玻璃一样——最上面一行右边是按钮（这一行按住可以拖动排序）；
+// 主页上的一张便签：和菜单栏落下来的那块玻璃一样——最上面空着一条，按住可以拖动排序；
 // 下面两块各自独立的自由文本：玻璃上一块（白字），雪上一块（深灰字）。
-// 右上角两个按钮：把这张挂到菜单栏（挂上去的那张按钮是亮的）、删除。
+// 放到雪景玻璃上、删除，都在右键菜单里（Menus.swift）。显示在雪景玻璃上的那张，边框更亮。
 struct NoteTile: View {
     @AppStorage("skyAlpha") private var skyAlpha = 0.88   // 和雪景玻璃上的字一样透明
     @Binding var note: Note
@@ -252,7 +252,7 @@ struct Reorder: ViewModifier {
 
 // 主页上的一张小便签：和桌面上的小便签一个样子——整块磨砂透明，没有雪；
 // 只有一块字、一种字体，能直接改。
-// 右上角两个图标：小窗（在桌面上打开 / 收回，开着时是亮的）、垃圾桶（删除）。
+// 开在桌面上、删除，都在右键菜单里（Menus.swift）。开在桌面上的那张，边框更亮。
 struct SmallTile: View {
     @Binding var note: Note
     @State private var hover = false

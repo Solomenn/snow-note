@@ -3,7 +3,7 @@ import SwiftUI
 // 弹出状态：pull 是落下来多少（0 = 全藏在菜单栏后面，1 = 全落下来），
 // drag 是手往下拽 / 往上推的距离，cardHeight 是这块玻璃的高度，visible 为 false 时雪停下不动。
 // editing：光标正在雪里。focusTick：要把光标放进雪里，每要一次加 1（⌥空格打开时）。
-// pinned：钉在桌面上——不收回、浮在所有窗口上面、按住日期那一行可以拖到任意位置。
+// pinned：钉在桌面上——不收回、浮在所有窗口上面、按住最上面那一条可以拖到任意位置。
 final class DropMotion: ObservableObject {
     @Published var pull: CGFloat = 0
     @Published var drag: CGFloat = 0

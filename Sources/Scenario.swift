@@ -188,7 +188,7 @@ extension AppDelegate {
                     self.click(NSPoint(x: t.minX + 60, y: t.maxY - 118)); usleep(500_000); self.type("己")
                     self.click(self.glassPoint); usleep(500_000); self.type("庚")
                 }),
-                ("34 鼠标移到雪上：滑杆藏起来，字保持新的透明度", { self.move(self.snowPoint) }),
+                ("34 鼠标移开，字保持新的透明度", { self.move(self.snowPoint) }),
                 ("35 玻璃上右键新建小便签，打字，0.1 秒后就退出", {
                     self.pick(self.snowPoint, "新建小便签"); usleep(900_000)
                     self.type("最后一句"); usleep(100_000)
@@ -225,6 +225,14 @@ extension AppDelegate {
                     self.pick(self.center(self.mainSpot("tile.\(id)")), "放回去")
                 }),
                 ("47 点左上角的返回", { self.click(self.center(self.mainSpot("main.back"))) }),
+                ("48 小便签「丁戊」：右键全选、右键拷贝；主页小便签「小A改B」上右键粘贴", {
+                    guard let w = self.smallWindow(text: "丁戊"),
+                          let id = self.onMain({ self.store.notes.first { $0.text == "小A改B" }?.id }) else { return }
+                    self.click(self.smallText(w)); usleep(300_000)
+                    self.pick(self.smallText(w), "全选"); usleep(300_000); self.pick(self.smallText(w), "拷贝"); usleep(300_000)
+                    self.pick(self.center(self.mainSpot("smalltext.\(id)")), "粘贴"); usleep(300_000)
+                    self.rightClick(self.mainBlank); usleep(700_000); self.shoot2(dir: dir, name: "48a"); self.key(53)
+                }),
             ]
         } else {
             steps = [

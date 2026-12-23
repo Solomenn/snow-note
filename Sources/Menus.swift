@@ -66,12 +66,21 @@ extension AppDelegate {
             if let tv = content.hitTest(p) as? NSTextView {
                 if w.firstResponder !== tv { w.makeFirstResponder(tv) }
                 if !m.items.isEmpty { m.addItem(.separator()) }
-                m.addItem(NSMenuItem(title: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: ""))
-                m.addItem(NSMenuItem(title: "拷贝", action: #selector(NSText.copy(_:)), keyEquivalent: ""))
-                m.addItem(NSMenuItem(title: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: ""))
-                m.addItem(NSMenuItem(title: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: ""))
+                let picked = tv.selectedRange().length > 0
+                for (title, icon, on, act) in [
+                    ("剪切", "scissors", picked, { tv.cut(nil) }),
+                    ("拷贝", "doc.on.doc", picked, { tv.copy(nil) }),
+                    ("粘贴", "doc.on.clipboard", NSPasteboard.general.string(forType: .string) != nil, { tv.pasteAsPlainText(nil) }),
+                    ("全选", "character.textbox", !tv.string.isEmpty, { tv.selectAll(nil) }),
+                ] as [(String, String, Bool, () -> Void)] {
+                    let item = ActionItem(title, icon, act)
+                    item.isEnabled = on   // 没选中字就不能剪切、拷贝
+                    m.addItem(item)
+                }
             }
+            m.autoenablesItems = false
             m.allowsContextMenuPlugIns = false
+            m.appearance = NSAppearance(named: .darkAqua)   // 和玻璃一样是深色
             Self.openMenu = m
             NSMenu.popUpContextMenu(m, with: e, for: content)
             Self.openMenu = nil
