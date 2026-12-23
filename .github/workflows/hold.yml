@@ -22,29 +22,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last=""
+          last_main=""; last_preview=""
           end=$((SECONDS + 340 * 60))
           while [ $SECONDS -lt $end ]; do
-            git fetch -q origin main || { sleep 20; continue; }
-            head=$(git rev-parse origin/main)
-            if [ "$head" != "$last" ]; then
+            # main：编译后放到下载页（latest）。preview：还没定的改动，只放截图和录屏（release preview），不动下载页
+            for b in main preview; do
+              git fetch -q origin "+refs/heads/$b:refs/remotes/origin/$b" 2>/dev/null || continue
+              head=$(git rev-parse "origin/$b")
+              v="last_$b"
+              [ "$head" = "${!v}" ] && continue
+              printf -v "$v" %s "$head"
               git checkout -q --force "$head"
-              echo "== $(date -u +%T) 编译 $head"
+              echo "== $(date -u +%T) 编译 $b $head"
               if scripts/build_and_shoot.sh > build.log 2>&1; then
-                (cd shots && zip -qr ../shots.zip .)
-                gh release delete latest -y --cleanup-tag || true
-                gh release create latest build/SnowNote.zip shots.zip build.log --target "$head" \
-                  --title "积雪便签 最新版" --notes "下载 SnowNote.zip，解压后把 SnowNote.app 拖进应用程序。"
-                echo "== 成功 $head"
+                rm -f shots.zip; (cd shots && zip -qr ../shots.zip .)
+                if [ "$b" = main ]; then
+                  gh release delete latest -y --cleanup-tag || true
+                  gh release create latest build/SnowNote.zip shots.zip build.log --target "$head" \
+                    --title "积雪便签 最新版" --notes "下载 SnowNote.zip，解压后把 SnowNote.app 拖进应用程序。"
+                else
+                  gh release delete preview -y --cleanup-tag || true
+                  gh release create preview shots.zip build.log --prerelease --target "$head" --title "预览（没定稿）" --notes "截图和录屏"
+                fi
+                echo "== 成功 $b $head"
               else
                 # 失败：把日志放到 buildlog 这个发布里，方便查原因；下载页上的应用不动
                 gh release view buildlog >/dev/null 2>&1 || gh release create buildlog --title "编译日志" --notes "最近一次失败的编译日志"
                 gh release upload buildlog build.log --clobber
-                echo "== 失败 $head"
+                echo "== 失败 $b $head"
                 tail -30 build.log
               fi
-              last="$head"
-            fi
+            done
             sleep 20
           done
 
