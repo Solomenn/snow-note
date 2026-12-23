@@ -179,6 +179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                    object: w, queue: .main) { [weak self, weak w] _ in
                 self?.mainVisible.visible = w?.occlusionState.contains(.visible) ?? false
             }
+            // 和雪景玻璃一样：离开主页时拿掉光标，回来点哪张就写哪张
+            NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: w, queue: .main) { [weak w] _ in
+                w?.makeFirstResponder(nil)
+            }
             w.center()
             w.setFrameAutosaveName("SnowNoteMain")
             mainWindow = w
@@ -258,6 +262,13 @@ final class DropController {
             guard let self, self.motion.pinned else { return }
             self.pinnedTopLeft = NSPoint(x: self.panel.frame.minX, y: self.panel.frame.maxY)
             self.savePosition()
+        }
+
+        // 去别的窗口打字时，把光标从玻璃上拿掉（字当场存好）。
+        // 不拿掉的话，回来点玻璃上的字，系统会先把光标放回原来的雪上，点的位置就不算数了
+        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
+            self?.motion.editing = false
+            self?.panel.makeFirstResponder(nil)
         }
 
         let d = UserDefaults.standard
