@@ -318,13 +318,13 @@ final class DropController {
     }
 
     // 拖边：拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
-    private func resize(_ edge: ResizeEdge) {
+    private func resize(_ edge: ResizeEdge, _ down: NSEvent) {
         let w0 = motion.width, h0 = motion.cardHeight, f0 = panel.frame
         let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? f0
         // 没钉住时不让它拖出屏幕（留 4 点）
         let maxW = motion.pinned ? 900 : w0 + (edge.left ? f0.minX - screen.minX - 4 : screen.maxX - 4 - f0.maxX)
         let maxH = max(CardView.minHeight, f0.maxY - screen.minY - 6)
-        panel.trackResize { dx, dy in
+        panel.trackResize(from: down) { dx, dy in
             if edge.left || edge.right {
                 let w = min(max(w0 + (edge.left ? -dx : dx), CardView.minWidth), max(maxW, CardView.minWidth))
                 self.motion.width = w.rounded()
@@ -359,15 +359,15 @@ final class DropController {
             mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown, handler: { [weak self] e in
                 guard let self, e.window === self.panel else { return e }
                 let p = e.locationInWindow
-                if let edge = ResizeEdge.at(p, card: self.cardInWindow) { self.resize(edge); return nil }
+                if let edge = ResizeEdge.at(p, card: self.cardInWindow) { self.resize(edge, e); return nil }
                 let cardTop = self.panel.frame.height - 6
                 let left = DropView.margin
                 let inHeader = p.y <= cardTop && p.y >= cardTop - 44
                     && p.x >= left && p.x <= left + self.motion.width - CardView.buttonsWidth   // 右边那几个按钮不算
-                guard inHeader else { return e }
+                guard inHeader, !self.motion.adjusting else { return e }   // 滑杆出现时，这一条先让给滑杆
                 // 自己跟着鼠标挪玻璃（系统的 performDrag 不等松手就返回，没法知道最后往哪推了）
                 let wasPinned = self.motion.pinned
-                let start = NSEvent.mouseLocation, origin = self.panel.frame.origin
+                let start = self.panel.screenPoint(e), origin = self.panel.frame.origin
                 self.panel.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration,
                                        mode: .eventTracking) { ev, stop in
                     guard let ev else { return }
@@ -444,6 +444,7 @@ final class DropController {
     func retract() {
         Store.trace("retract isShown=\(isShown)")
         guard isShown else { return }
+        motion.adjusting = false
         motion.editing = false
         panel.makeFirstResponder(nil)   // 交出键盘：收回去以后，打的字不会再进这块看不见的玻璃
         panel.resignKey()

@@ -23,9 +23,13 @@ struct ResizeEdge: Equatable {
 }
 
 extension NSWindow {
+    // 按下鼠标那一刻，鼠标在屏幕上的位置（要在窗口还没挪之前取）。
+    // 不能用 NSEvent.mouseLocation：那是"现在"的位置，电脑忙的时候鼠标已经走远了，前面那一段就丢了
+    func screenPoint(_ e: NSEvent) -> NSPoint { convertPoint(toScreen: e.locationInWindow) }
+
     // 从按下鼠标开始跟到松开：每次移动把"从按下的地方算起，往右、往上走了多远"交给 move；最多每秒 60 次，松手时一定再给一次
-    func trackResize(_ move: (CGFloat, CGFloat) -> Void) {
-        let start = NSEvent.mouseLocation
+    func trackResize(from down: NSEvent, _ move: (CGFloat, CGFloat) -> Void) {
+        let start = screenPoint(down)
         var last = 0.0
         trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration, mode: .eventTracking) { ev, stop in
             guard let ev else { return }

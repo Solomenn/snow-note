@@ -111,6 +111,7 @@ struct MainView: View {
 // 下面两块各自独立的自由文本：玻璃上一块（白字），雪上一块（深灰字）。
 // 右上角两个按钮：把这张挂到菜单栏（挂上去的那张按钮是亮的）、删除。
 struct NoteTile: View {
+    @AppStorage("skyAlpha") private var skyAlpha = 0.88   // 和雪景玻璃上的字一样透明
     @Binding var note: Note
     let isCurrent: Bool
     let setCurrent: () -> Void
@@ -149,7 +150,7 @@ struct NoteTile: View {
             .padding(.top, 12)
 
             // 玻璃上的字
-            editor($skyDraft, font: .system(size: 13), color: .white.opacity(0.88), height: 56)
+            editor($skyDraft, font: .system(size: 13), color: .white.opacity(skyAlpha), height: 56)
                 .focused($focus, equals: .sky)
                 .padding(.horizontal, 9)
                 .padding(.top, 8)

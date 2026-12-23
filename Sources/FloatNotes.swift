@@ -26,7 +26,7 @@ final class FloatNotesManager {
             // 最右边 34 点是 × 按钮，不算拖动的地方
             let p = e.locationInWindow
             if let edge = ResizeEdge.at(p, card: NSRect(origin: .zero, size: win.panel.frame.size).insetBy(dx: 10, dy: 10)) {
-                win.resize(edge)
+                win.resize(edge, e)
                 return nil
             }
             if p.y >= win.panel.frame.height - 10 - FloatNoteView.handle && p.x <= win.panel.frame.width - 10 - 34 {
@@ -116,11 +116,11 @@ final class FloatNoteWindow {
     }
 
     // 拖边：拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
-    func resize(_ edge: ResizeEdge) {
+    func resize(_ edge: ResizeEdge, _ down: NSEvent) {
         resizing = true
         let f0 = panel.frame
         let w0 = dims.w, h0 = f0.height - 20
-        panel.trackResize { dx, dy in
+        panel.trackResize(from: down) { dx, dy in
             if edge.left || edge.right {
                 self.dims.w = min(max(w0 + (edge.left ? -dx : dx), FloatNoteView.minWidth), 900).rounded()
             }

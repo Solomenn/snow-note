@@ -11,9 +11,10 @@ final class DropMotion: ObservableObject {
     @Published var visible = false
     @Published var editing = false
     @Published var focusTick = 0
+    @Published var adjusting = false   // 顶上那一条左边正显示着"玻璃上的字有多透明"的滑杆
     @Published var pinned = UserDefaults.standard.bool(forKey: "pinned")
     // 玻璃的宽，和被拖成的高；高没拖过就是 nil（跟着字数变）。存在 UserDefaults 里
-    @Published var width: CGFloat = (UserDefaults.standard.object(forKey: "glassW") as? Double).map { CGFloat($0) } ?? CardView.width
+    @Published var width: CGFloat = max(CardView.minWidth, CGFloat(UserDefaults.standard.object(forKey: "glassW") as? Double ?? Double(CardView.width)))
     @Published var fixedHeight: CGFloat? = (UserDefaults.standard.object(forKey: "glassH") as? Double).map { CGFloat($0) }
 
     func saveSize() {
@@ -91,14 +92,16 @@ struct CardView: View {
     @State private var pending: DispatchWorkItem?
     @State private var dirty = false   // 这块玻璃上打了还没存的字
     @State private var headerHover = false
+    @State private var sliding = false                        // 正按着滑杆拖
+    @AppStorage("skyAlpha") private var skyAlpha = 0.88       // 玻璃上的字有多实：1 是全白，越小越透明；主页上的便签也用它
     @FocusState private var focus: CardField?
 
     static let width: CGFloat = 300        // 没拖过时的宽
-    static let minWidth: CGFloat = 200     // 最窄：放得下四个按钮，左边还留一截能按住拖动
+    static let minWidth: CGFloat = 232     // 最窄：放得下五个按钮，左边还留一截能按住拖动
     static let minHeight: CGFloat = 150    // 最矮：玻璃一行字、雪上一行字
-    // 右上角四个按钮（雪花加号、小窗加号、📌、四方格）连同右边距一共占的宽度：右边距 16 + 4 个 24 宽的按钮 + 3 个 8 的间隔 = 136，再多留 12。
+    // 右上角五个按钮（半圆、雪花加号、小窗加号、📌、四方格）连同右边距一共占的宽度：右边距 16 + 5 个 24 宽的按钮 + 4 个 8 的间隔 = 168，再多留 12。
     // 最上面那一条里，这块宽度以内是按钮，不算"按住拖动玻璃"的地方
-    static let buttonsWidth: CGFloat = 148
+    static let buttonsWidth: CGFloat = 180
 
     init(store: Store, motion: DropMotion, onOpenMain: @escaping () -> Void, onTogglePin: @escaping () -> Void = {},
          onNewFloat: @escaping () -> Void = {},
@@ -119,9 +122,18 @@ struct CardView: View {
     var body: some View {
         let note = store.current
         VStack(alignment: .leading, spacing: 0) {
-            // 顶上四个按钮平时藏着；鼠标移到玻璃顶上这一条时才浮出来，移开又淡出
+            // 顶上五个按钮平时藏着；鼠标移到玻璃顶上这一条时才浮出来，移开又淡出
             HStack(spacing: 8) {
-                Spacer()
+                if motion.adjusting {
+                    Slider(value: $skyAlpha, in: 0.15...1, onEditingChanged: { on in
+                        sliding = on
+                        if !on && !headerHover { motion.adjusting = false }
+                    })
+                    .controlSize(.mini)
+                    .tint(.white.opacity(0.7))
+                }
+                Spacer(minLength: 0)
+                GlassIcon(name: "circle.lefthalf.filled") { motion.adjusting.toggle() }   // 显示 / 藏起左边的滑杆
                 GlassIcon(name: "snowflake", plus: true, action: newSnow)      // 新建一张主便签，直接换到这块玻璃上
                 GlassIcon(name: "macwindow", plus: true, action: onNewFloat)   // 新建一张小便签，开在桌面上
                 GlassIcon(name: motion.pinned ? "pin.fill" : "pin", action: onTogglePin)
@@ -131,10 +143,12 @@ struct CardView: View {
             .padding(.horizontal, 16)
             .padding(.top, 13)
             .contentShape(Rectangle())
-            .onHover { h in withAnimation(.easeOut(duration: h ? 0.15 : 0.35)) { headerHover = h } }
+            .onHover { h in withAnimation(.easeOut(duration: h ? 0.15 : 0.35)) { headerHover = h }
+                if !h && !sliding { motion.adjusting = false }   // 鼠标离开这一条，滑杆就藏起来
+            }
 
             // 玻璃上的字
-            FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(0.88),
+            FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(skyAlpha),
                      lineHeight: 19, charsPerLine: max(1, Int((motion.width - 32) / 14)), minLines: 1, maxLines: skyMaxLines)
                 .focused($focus, equals: .sky)
                 .padding(.horizontal, 11)

@@ -174,7 +174,16 @@ extension AppDelegate {
                     let p = self.onMain { NSPoint(x: w.panel.frame.midX, y: w.panel.frame.minY + 13) }
                     self.drag(p, NSPoint(x: p.x, y: p.y + 60))
                 }),
-                ("33 玻璃上点小窗加号，打字，0.1 秒后就退出", {
+                ("33 在玻璃上打字，点半圆，把滑杆从右拖到左", {
+                    self.click(self.glassPoint); usleep(400_000); self.type("天空的字")
+                    self.move(self.headerPoint); usleep(400_000); self.click(self.alphaPoint); usleep(500_000)
+                    self.shoot2(dir: dir, name: "33a")
+                    // 滑杆：左边距 16，右边到半圆按钮前 8；0.88 在从左数 86% 的地方
+                    let l = self.cardLeft + 16 + 6, r = self.alphaPoint.x - 12 - 8 - 6, y = self.cardTop - 25
+                    self.drag(NSPoint(x: l + (r - l) * 0.86, y: y), NSPoint(x: l + (r - l) * 0.3, y: y))
+                }),
+                ("34 鼠标移到雪上：滑杆藏起来，字保持新的透明度", { self.move(self.snowPoint) }),
+                ("35 玻璃上点小窗加号，打字，0.1 秒后就退出", {
                     self.move(self.headerPoint); usleep(400_000); self.click(self.plusPoint); usleep(900_000)
                     self.type("最后一句"); usleep(100_000)
                     DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -211,6 +220,14 @@ extension AppDelegate {
     }
 
     // 截全屏，并把这一刻的状态写进 scenario.txt
+    // 一步中间多拍一张
+    private func shoot2(dir: String, name: String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-x", "\(dir)/scenario_\(name).png"]
+        try? p.run(); p.waitUntilExit()
+    }
+
     private func shoot(dir: String, name: String) {
         let file = "\(dir)/scenario_\(name.prefix(2)).png"
         let p = Process()
@@ -218,7 +235,7 @@ extension AppDelegate {
         p.arguments = ["-x", file]
         try? p.run(); p.waitUntilExit()
         var lines = ["== \(name)"]
-        lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
+        lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 字的透明度=\(UserDefaults.standard.object(forKey: "skyAlpha") ?? "默认") 滑杆=\(drop.motion.adjusting) 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
         lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         for n in store.notes {
@@ -253,6 +270,7 @@ extension AppDelegate {
             return NSPoint(x: left ? c.minX + 4 : right ? c.maxX - 6 : c.midX, y: bottom ? c.minY + 6 : c.minY + 40)
         }
     }
+    var alphaPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 156, y: cardTop - 25) }
     var pinPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 60, y: cardTop - 25) }
     var gridPoint: NSPoint { NSPoint(x: cardLeft + onMain { drop.motion.width } - 28, y: cardTop - 25) }
     var glassPoint: NSPoint { NSPoint(x: cardLeft + 60, y: cardTop - 58) }
