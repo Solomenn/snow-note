@@ -409,7 +409,7 @@ struct BinTile: View {
         .background(Color.white.opacity(0.07))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.8))
-        .opacity(hover ? 1 : 0.6)
+        .opacity(hover ? 1 : 0.88)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
     }
 
