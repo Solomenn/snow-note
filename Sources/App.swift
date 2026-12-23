@@ -43,6 +43,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.mainMenu = Self.makeMainMenu()
 
+        // 点到一个还没拿到键盘的窗口（玻璃、小便签、主页）：先让它拿到键盘，再处理这一下点击。
+        // 不这样的话，文字框会把第一下点击只当成"叫醒窗口"，光标不进去，接着打的字就丢了
+        firstClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in
+            if let self, let w = e.window, !w.isKeyWindow, w is KeyPanel || w === self.mainWindow {
+                if w === self.mainWindow { NSApp.activate(ignoringOtherApps: true) }
+                w.makeKey()
+            }
+            return e
+        }
+
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let b = item.button {
             b.target = self
@@ -99,6 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var shownLit: Bool?
 
     // 雪景玻璃上的 +：新建一张空白便签钉到桌面上，光标放进去；没钉住的雪景玻璃先收回去
+    private var firstClickMonitor: Any?
+
     func newSmallNote() {
         if !drop.motion.pinned { drop.retract() }
         store.newFloatingNote()
