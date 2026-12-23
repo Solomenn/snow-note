@@ -182,8 +182,8 @@ extension AppDelegate {
                     let l = self.cardLeft + 16 + 6, r = self.alphaPoint.x - 12 - 8 - 6, y = self.cardTop - 25
                     self.drag(NSPoint(x: l + (r - l) * 0.86, y: y), NSPoint(x: l + (r - l) * 0.3, y: y))
                 }),
-                ("36 点主页上的「旧」，打字；再点玻璃上的字，打字", {
-                    guard let id = self.onMain({ self.store.notes.first { $0.text == "旧" }?.id }) else { return }
+                ("36 点主页上的「乙」，打字；再点玻璃上的字，打字", {
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "乙" }?.id }) else { return }
                     let t = self.mainSpot("tile.\(id)")
                     self.click(NSPoint(x: t.minX + 60, y: t.maxY - 118)); usleep(500_000); self.type("己")
                     self.click(self.glassPoint); usleep(500_000); self.type("庚")
