@@ -35,11 +35,10 @@ sleep 3
 {
   scripts/perf.sh "" "没开应用"
   export SNOW_LOG=1
-  scripts/perf.sh build/SnowNote.app 全开
-  NO_SMALL=1 scripts/perf.sh build/SnowNote.app 只有玻璃
-  NO_SMALL=1 SNOW_OFF=1 scripts/perf.sh build/SnowNote.app 只有玻璃无雪
-  PIN=false scripts/perf.sh build/SnowNote.app 只有小便签
-  NO_SMALL=1 PIN=false scripts/perf.sh build/SnowNote.app 什么都不开
+  NO_CARET=1 scripts/perf.sh build/SnowNote.app 全开无光标
+  SOLID=1 scripts/perf.sh build/SnowNote.app 全开光标不闪
+  export SNOW_OFF=1
+  NO_CARET=1 scripts/perf.sh build/SnowNote.app 无雪无光标
 } > shots/perf.txt 2>&1 || true
 cat shots/perf.txt
 
