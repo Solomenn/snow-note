@@ -538,7 +538,10 @@ final class DropController {
         panel.orderFrontRegardless()
         panel.makeKey()
         isShown = true
-        DispatchQueue.main.async {
+        // 先把光标放到雪上（不管点图标还是按 ⌥空格），再开始落：放光标要花一点时间，边落边放会卡一下
+        DispatchQueue.main.async { self.motion.focusTick += 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
+            guard self.isShown else { return }
             withAnimation(.spring(response: 0.6, dampingFraction: 0.78)) { self.motion.pull = 1 }
             // 快停住时，雪面鼓一下，再晃两下停稳
             if FX.on {
@@ -550,7 +553,6 @@ final class DropController {
                     }
                 }
             }
-            self.motion.focusTick += 1   // 不管点图标还是按 ⌥空格，光标都在雪上
         }
         if !motion.pinned { addClickMonitor() }
         if mouseMonitor == nil {
