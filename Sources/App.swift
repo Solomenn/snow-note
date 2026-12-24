@@ -82,15 +82,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self.toggleDrop() }
         }
 
-        // DIAG
-        if ProcessInfo.processInfo.environment["NO_CARET"] != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { NSApp.windows.forEach { $0.makeFirstResponder(nil); $0.resignKey() } }
-        }
-        if ProcessInfo.processInfo.environment["SOLID"] != nil {
-            func walk(_ v: NSView) { if let c = v as? NSTextInsertionIndicator { SnowFlakesView.log("光标 \(c.displayMode.rawValue) \(c.frame)"); c.displayMode = .visible }; v.subviews.forEach(walk) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { NSApp.windows.compactMap(\.contentView).forEach(walk) }
-        }
-        // DIAG END
+        CaretRest.start()
+
         // 第一次打开时，自动设成开机启动
         if !UserDefaults.standard.bool(forKey: "didSetupLogin") {
             UserDefaults.standard.set(true, forKey: "didSetupLogin")

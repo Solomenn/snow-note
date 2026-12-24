@@ -7,8 +7,7 @@ pkill -x SnowNote 2>/dev/null; sleep 1
 rm -rf "$D"; mkdir -p "$D"
 defaults delete com.solomenn.snownote 2>/dev/null
 cp scripts/perf_notes.json "$D/notes.json"
-[ -n "$NO_SMALL" ] && sed -i "" 's/"floating": true/"floating": false/' "$D/notes.json"
-defaults write com.solomenn.snownote pinned -bool ${PIN:-true}
+defaults write com.solomenn.snownote pinned -bool true
 defaults write com.solomenn.snownote pinnedX -float 200
 defaults write com.solomenn.snownote pinnedY -float 600
 defaults write com.solomenn.snownote didSetupLogin -bool true

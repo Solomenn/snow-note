@@ -22,8 +22,6 @@ final class SnowFlakesView: NSView {
         }
     }
 
-    static let env = ProcessInfo.processInfo.environment
-    static func log(_ s: String) { if env["SNOW_LOG"] != nil { FileHandle.standardError.write("  \(Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) \(s)\n".data(using: .utf8)!) } }
     static let idle = 8.0        // 多少秒没动静就停
     static let slowdown = 1.5    // 用多少秒慢慢停住
 
@@ -92,8 +90,6 @@ final class SnowFlakesView: NSView {
 
     // 有动静：雪飘起来，重新数 8 秒
     private func touch() {
-        if Self.env["SNOW_OFF"] != nil { return }
-        if !running { Self.log("飘") }
         lastTouch = CACurrentMediaTime()
         guard let w = window, w.occlusionState.contains(.visible) || !w.isVisible else { return }
         if !running {
@@ -130,7 +126,6 @@ final class SnowFlakesView: NSView {
         timer?.invalidate()
         timer = nil
         guard running else { return }
-        Self.log("停")
         setSpeed(0)
         running = false
         CATransaction.begin()
@@ -253,4 +248,51 @@ final class SnowFlakesView: NSView {
         g.drawRadialGradient(grad, startCenter: m, startRadius: 0, endCenter: m, endRadius: CGFloat(n / 2), options: [])
         return g.makeImage()
     }()
+}
+
+// 光标的闪动也要歇：光标每闪一下，后面整块磨砂都要重算一遍，一直闪就一直占用显卡。
+// 8 秒没打字、没点击，光标就停在原位不闪（还能直接接着打）；一打字、一点击又开始闪。
+enum CaretRest {
+    private static var last = 0.0
+    private static var resting = false
+    private static var timer: Timer?
+    private static var monitor: Any?
+
+    static func start() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { e in touch(); return e }
+        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in touch() }
+        // 窗口不再接键盘：它里面停着不闪的光标收起来
+        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main) { n in
+            guard let w = n.object as? NSWindow else { return }
+            DispatchQueue.main.async { if !w.isKeyWindow { each(w) { if $0.displayMode == .visible { $0.displayMode = .hidden } } } }
+        }
+        touch()
+    }
+
+    private static func touch() {
+        last = CACurrentMediaTime()
+        if resting {
+            resting = false
+            NSApp.windows.forEach { w in each(w) { if $0.displayMode == .visible { $0.displayMode = .automatic } } }
+        }
+        if timer == nil { wait(SnowFlakesView.idle) }
+    }
+
+    private static func wait(_ s: Double) {
+        timer = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { _ in
+            let left = SnowFlakesView.idle - (CACurrentMediaTime() - last)
+            if left > 0.05 { wait(left); return }
+            timer = nil
+            resting = true
+            NSApp.windows.forEach { w in each(w) { if $0.displayMode == .automatic { $0.displayMode = .visible } } }
+        }
+    }
+
+    private static func each(_ w: NSWindow, _ f: (NSTextInsertionIndicator) -> Void) {
+        func walk(_ v: NSView) {
+            if let c = v as? NSTextInsertionIndicator { f(c) }
+            v.subviews.forEach(walk)
+        }
+        if let v = w.contentView { walk(v) }
+    }
 }
