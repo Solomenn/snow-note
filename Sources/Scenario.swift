@@ -288,6 +288,31 @@ extension AppDelegate {
                     if let w = self.smallWindow(text: "子") { self.pick(self.smallText(w), "删除"); usleep(600_000) }
                     self.pick(self.mainBlank, "最近删除"); usleep(800_000); self.shoot2(dir: dir, name: "81a"); self.key(53)
                 }),
+                ("82 主页写「甲甲甲」「乙乙」两张，删掉乙再 ⌘Z 放回来，点甲打「丙」，连按 5 次 ⌘Z：乙乙应该还在、还看得见", {
+                    for t in ["甲甲甲", "乙乙"] { self.pick(self.mainBlank, "新建主便签"); usleep(800_000); self.type(t); usleep(600_000) }
+                    guard let b = self.onMain({ self.store.notes.first { $0.text == "乙乙" }?.id }),
+                          let j = self.onMain({ self.store.notes.first { $0.text == "甲甲甲" }?.id }) else { return }
+                    let t = self.mainSpot("tile.\(b)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除"); usleep(900_000)
+                    self.key(6, flags: .maskCommand); usleep(900_000)
+                    let r = self.mainSpot("tile.\(j)"); self.click(NSPoint(x: r.minX + 30, y: r.maxY - 118)); usleep(500_000)
+                    self.key(125, flags: .maskCommand); self.type("丙"); usleep(600_000)
+                    for _ in 0..<5 { self.key(6, flags: .maskCommand); usleep(200_000) }
+                }),
+                ("83 点乙乙那张，到末尾打「稳」，点主页空白，按 ⌘Z；再点回乙乙按 ⌘Z：应该剩「乙乙」", {
+                    guard let b = self.onMain({ self.store.notes.first { $0.text == "乙乙" }?.id }) else { return }
+                    let r = self.mainSpot("tile.\(b)"), p = NSPoint(x: r.minX + 30, y: r.maxY - 118)
+                    self.click(p); usleep(500_000); self.key(125, flags: .maskCommand); self.type("稳"); usleep(600_000)
+                    self.shoot(dir: dir, name: "83a 打完稳")
+                    DispatchQueue.main.sync { _ = self.mainWindow?.makeFirstResponder(nil) }; usleep(200_000)
+                    self.key(6, flags: .maskCommand); usleep(500_000); self.shoot(dir: dir, name: "83b 光标不在字里按 ⌘Z：应该还是乙乙稳")
+                    self.click(p); usleep(500_000); self.key(6, flags: .maskCommand)
+                }),
+                ("84 玻璃上面写「天」，雪上写「地」，连按 3 次 ⌘Z：天应该还在", {
+                    self.click(self.menuIcon); usleep(900_000); self.pick(self.snowPoint, "新建主便签"); usleep(900_000)
+                    self.click(self.glassPoint); usleep(400_000); self.type("天"); usleep(500_000)
+                    self.click(self.snowPoint); usleep(400_000); self.type("地"); usleep(600_000)
+                    for _ in 0..<3 { self.key(6, flags: .maskCommand); usleep(200_000) }
+                }),
             ]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
@@ -415,6 +440,10 @@ extension AppDelegate {
         lines.append("  剪贴板:「\(NSPasteboard.general.string(forType: .string) ?? "")」 开机时启动=\(SMAppService.mainApp.status == .enabled) 键盘在\(NSApp.keyWindow === mainWindow ? "主页" : NSApp.keyWindow === drop.panel ? "雪景玻璃" : NSApp.keyWindow == nil ? "别处" : "小便签")")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         lines.append("  垃圾桶: " + store.trash.map { "「\($0.sky)|\($0.text)」" }.joined(separator: " "))
+        // 框里看见的字：应该和下面存着的一样
+        for (name, w) in [("主页", mainWindow), ("雪景玻璃", drop.panel as NSWindow)] {
+            lines.append("  \(name)框里: " + (w?.contentView?.textViews.map { "「\($0.string.replacingOccurrences(of: "\n", with: "⏎"))」" }.joined() ?? ""))
+        }
         for n in store.notes {
             let tag = n.small ? "小便签" : "雪景"
             let cur = n.id == store.currentID ? " [挂在雪景玻璃上]" : ""

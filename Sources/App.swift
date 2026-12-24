@@ -318,23 +318,60 @@ extension NSWindow {
     }
 }
 
+// ⌘Z 只撤销光标所在的这块字。
+// 一个窗口里所有的字共用一份撤销记录，不管的话，在这张便签里连按 ⌘Z，会撤到别的便签里去：
+// 那张便签看着变空了，存着的还是原来的字，这时在里面打字，原来的字就真的没了。
+final class UndoGuard {
+    private weak var last: NSTextView?   // 撤销记录是哪块字的
+    private var text = ""                // 光标离开那块字时，里面写着什么
+
+    // 光标换了地方以后调用。old：光标原来在哪
+    // 光标到了另一块字里 → 清掉撤销记录
+    // 光标回到同一块字里，字没在别处改过 → 记录留着，还能接着撤销
+    // 光标回到同一块字里，字在别处改过了 → 清掉，旧记录对不上现在的字
+    func moved(in w: NSWindow, from old: NSResponder?) {
+        if let tv = old as? NSTextView, tv !== w.firstResponder { last = tv; text = tv.string }
+        guard let now = w.firstResponder as? NSTextView, now !== old else { return }
+        if now !== last || now.string != text {
+            now.breakUndoCoalescing()
+            now.undoManager?.removeAllActions()
+            w.undoManager?.removeAllActions()
+        }
+        last = now
+    }
+
+    // 光标不在任何一块字里时，⌘Z、⇧⌘Z 什么都不做。返回 true 就是这一下按键到此为止
+    func blocks(_ e: NSEvent, in w: NSWindow) -> Bool {
+        let mods = e.modifierFlags.intersection([.command, .shift, .option, .control])
+        return (mods == .command || mods == [.command, .shift]) && e.charactersIgnoringModifiers?.lowercased() == "z"
+            && !(w.firstResponder is NSTextView)
+    }
+}
+
 // 主页的窗口
 final class HomeWindow: NSWindow {
+    private let undoGuard = UndoGuard()
+
     override func makeFirstResponder(_ r: NSResponder?) -> Bool {
         let old = firstResponder
-        defer { leave(old) }
+        defer { leave(old); undoGuard.moved(in: self, from: old) }
         return super.makeFirstResponder(r)
+    }
+
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        undoGuard.blocks(e, in: self) || super.performKeyEquivalent(with: e)
     }
 }
 
 // 雪景玻璃、小便签的窗口
 final class KeyPanel: NSPanel {
     var onClose: (() -> Void)?   // 按 ⌘W 时做什么：收回
+    private let undoGuard = UndoGuard()
     override var canBecomeKey: Bool { true }
 
     override func makeFirstResponder(_ r: NSResponder?) -> Bool {
         let old = firstResponder
-        defer { leave(old) }
+        defer { leave(old); undoGuard.moved(in: self, from: old) }
         return super.makeFirstResponder(r)
     }
 
@@ -348,6 +385,7 @@ final class KeyPanel: NSPanel {
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         let mods = e.modifierFlags.intersection([.command, .shift, .option, .control])
         if mods == .command, e.charactersIgnoringModifiers == "w", let onClose { onClose(); return true }
+        if undoGuard.blocks(e, in: self) { return true }
         return super.performKeyEquivalent(with: e)
     }
 }
