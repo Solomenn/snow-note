@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 // 会动的雪。每粒雪是一个小图层，移动交给系统的动画（Core Animation），应用自己不逐帧画。
-// 什么时候飘：窗口刚打开、鼠标在这个窗口上动、在这个窗口里打字。
-// 什么时候停：8 秒没有上面这些动作，雪在 1.5 秒里慢慢停住，之后不再占用 CPU；窗口看不见时马上停。
+// 窗口看得见，雪就一直飘；窗口关掉、被完全挡住、屏幕关了，雪就停。
+// 鼠标在这个窗口上动、在里面打字时，每秒画 60 次；8 秒没有这些动作，降到每秒 30 次，雪飘的快慢不变。
 struct SnowFlakes: NSViewRepresentable {
     let count: Int
     var gusts: Gusts? = nil
@@ -22,8 +22,7 @@ final class SnowFlakesView: NSView {
         }
     }
 
-    static let idle = 8.0        // 多少秒没动静就停
-    static let slowdown = 1.5    // 用多少秒慢慢停住
+    static let idle = 8.0        // 多少秒没动静，就从每秒 60 次降到 30 次
 
     private let count: Int
     private let gusts: Gusts?
@@ -32,6 +31,7 @@ final class SnowFlakesView: NSView {
     private var built = CGSize.zero
     private var clock = 1.0           // 停着的时候，雪的时钟停在哪一刻
     private var running = false
+    private var fps: Float = 60       // 现在每秒画多少次
     private var lastTouch = 0.0
     private var timer: Timer?
     private var tokens: [NSObjectProtocol] = []
@@ -88,36 +88,29 @@ final class SnowFlakesView: NSView {
 
     // MARK: 飘和停
 
-    // 有动静：雪飘起来，重新数 8 秒
+    // 有动静：每秒画 60 次，重新数 8 秒
     private func touch() {
         lastTouch = CACurrentMediaTime()
         guard let w = window, w.occlusionState.contains(.visible) || !w.isVisible else { return }
-        if !running {
-            running = true
-            flakes.forEach(animate)
-        }
-        setSpeed(1)
+        fly(60)
         if timer == nil { wait(Self.idle) }
     }
 
-    // 过 s 秒看一眼：这期间又有动静就接着等，没有就开始慢下来
+    // 雪飘着，每秒画 n 次。换次数时，雪片从现在的位置接着飘
+    private func fly(_ n: Float) {
+        guard !running || fps != n else { return }
+        fps = n
+        running = true
+        setSpeed(1)
+        flakes.forEach(animate)
+    }
+
+    // 过 s 秒看一眼：这期间又有动静就接着等，没有就降到每秒 30 次
     private func wait(_ s: Double) {
-        timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { [weak self] _ in
             guard let self else { return }
             let left = Self.idle - (CACurrentMediaTime() - self.lastTouch)
-            if left > 0.05 { self.wait(left) } else { self.slow() }
-        }
-    }
-
-    private func slow() {
-        let began = CACurrentMediaTime()
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            if self.lastTouch > began { self.wait(Self.idle); return }
-            let k = (CACurrentMediaTime() - began) / Self.slowdown
-            if k >= 1 { self.stop() } else { self.setSpeed(Float((1 - k) * (1 - k))) }
+            if left > 0.05 { self.wait(left) } else { self.timer = nil; self.fly(30) }
         }
     }
 
@@ -194,9 +187,9 @@ final class SnowFlakesView: NSView {
         if running { flakes.forEach(animate) }
     }
 
-    // 落下和左右晃各一个动画，都从雪的时钟 0 刻算起，所以停下再接着飘时位置接得上
+    // 落下和左右晃各一个动画，都从雪的时钟 0 刻算起，所以停下再接着飘、换每秒次数时，位置都接得上
     private func animate(_ f: Flake) {
-        let rate = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        let rate = CAFrameRateRange(minimum: 30, maximum: fps, preferred: fps)
         f.layer.position = CGPoint(x: f.x0, y: 0)
         let y = CABasicAnimation(keyPath: "position.y")
         y.fromValue = -10; y.toValue = f.span - 10
@@ -258,6 +251,8 @@ enum CaretRest {
     private static var timer: Timer?
     private static var monitor: Any?
 
+    static let idle = 8.0
+
     static func start() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { e in touch(); return e }
         NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { _ in touch() }
@@ -275,12 +270,12 @@ enum CaretRest {
             resting = false
             NSApp.windows.forEach { w in each(w) { if $0.displayMode == .visible { $0.displayMode = .automatic } } }
         }
-        if timer == nil { wait(SnowFlakesView.idle) }
+        if timer == nil { wait(idle) }
     }
 
     private static func wait(_ s: Double) {
         timer = Timer.scheduledTimer(withTimeInterval: s, repeats: false) { _ in
-            let left = SnowFlakesView.idle - (CACurrentMediaTime() - last)
+            let left = idle - (CACurrentMediaTime() - last)
             if left > 0.05 { wait(left); return }
             timer = nil
             resting = true

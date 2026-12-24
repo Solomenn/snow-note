@@ -240,7 +240,7 @@ extension AppDelegate {
                     self.pick(self.mainBlank, "最近删除"); usleep(600_000)
                     self.pick(self.center(self.mainSpot("tile.\(id)")), "彻底删掉")
                 }),
-                ("50 打开玻璃放 12 秒（雪和光标停住），鼠标动一下（雪又飘），再打字", {
+                ("50 打开玻璃放 12 秒（雪还在飘），鼠标动一下，再打字", {
                     self.click(self.menuIcon); usleep(900_000); self.click(self.snowPoint)
                     usleep(12_000_000)
                     self.shoot2(dir: dir, name: "50a"); usleep(1_200_000); self.shoot2(dir: dir, name: "50b")
