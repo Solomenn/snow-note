@@ -227,42 +227,20 @@ extension AppDelegate {
                 }
             })]
         } else if part == 7 {
-            steps = [
-                ("90 新建小便签写一行，点一下最下面的边（不拖），再写三行：应该还会变高", {
-                    self.key(53); usleep(500_000); DispatchQueue.main.sync { self.showMain() }; usleep(700_000)
-                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("甲")
-                    usleep(500_000); self.shoot(dir: dir, name: "90a 点之前")
-                    if let w = self.smallWindow(text: "甲") { self.click(self.onMain { NSPoint(x: w.panel.frame.midX, y: w.panel.frame.minY + 14) }) }
-                    usleep(400_000)
-                    if let w = self.smallWindow(text: "甲") { self.click(self.smallText(w)) }
-                    usleep(300_000); self.key(125, flags: .maskCommand)
-                    for s in ["乙", "丙", "丁"] { self.key(36); self.type(s) }
-                }),
-                ("91 点小便签外面 4 点的地方（在主页上）：键盘应该在主页", {
-                    if let w = self.smallWindow(text: "甲") { self.click(self.onMain { NSPoint(x: w.panel.frame.minX + 6, y: w.panel.frame.midY) }) }
-                }),
-                ("92 打开玻璃，点玻璃左边外面 10 点的地方（在主页上）：键盘应该在主页", {
-                    self.click(self.menuIcon); usleep(900_000)
-                    self.click(NSPoint(x: self.onMain { self.drop.panel.frame.minX + 10 }, y: self.snowPoint.y))
-                }),
-                ("93 玻璃上写一行，点一下最下面的边，再写四行：应该还会变高", {
-                    self.click(self.snowPoint); usleep(400_000); self.type("一"); usleep(400_000)
-                    self.click(self.glassEdge(bottom: true)); usleep(400_000)
-                    self.click(self.snowPoint); usleep(400_000); self.key(125, flags: .maskCommand)
-                    for s in ["二", "三", "四", "五"] { self.key(36); self.type(s) }
-                }),
-                ("94 光标在雪上按 Tab，再打字", { self.key(48); self.type("天") }),
-                ("95 主页最小化，再从右键菜单打开主页", {
-                    self.key(53); self.onMain { self.mainWindow?.miniaturize(nil) }; usleep(1_500_000)
-                    self.rightClick(self.menuIcon); usleep(700_000); self.key(125); self.key(36); usleep(800_000)
-                }),
-                ("96 主页写一张主便签，删到最近删除，按 Esc", {
-                    self.pick(self.mainBlank, "新建主便签"); usleep(700_000); self.type("临时"); usleep(600_000)
-                    guard let id = self.onMain({ self.store.notes.first { $0.text == "临时" }?.id }) else { return }
-                    let t = self.mainSpot("tile.\(id)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除"); usleep(600_000)
-                    self.pick(self.mainBlank, "最近删除"); usleep(700_000); self.key(53)
-                }),
-            ]
+            steps = (1...10).map { i in ("\(20 + i) 玻璃上右键新建小便签，马上打字", {
+                if i == 1 { self.key(53); usleep(500_000); DispatchQueue.main.sync { self.showMain() }; usleep(700_000) }
+                let gap: UInt32 = [900_000, 500_000, 300_000][i % 3]
+                self.onMain { if !self.drop.isShown { self.toggleDrop() } }; usleep(900_000)
+                self.pick(self.snowPoint, "新建小便签"); usleep(gap)
+                func look(_ t: String) { self.onMain {
+                    let w = NSApp.keyWindow, small = self.floats?.windows.values.first { $0.panel === w }
+                    let line = "\(i) 等\(gap / 1000)毫秒 \(t) 键盘在=\(w === self.drop.panel ? "玻璃" : small != nil ? "小便签" : w === self.mainWindow ? "主页" : "没有") 光标=\(w?.firstResponder is NSTextView) 应用在前台=\(NSApp.isActive)\n"
+                    let u = URL(fileURLWithPath: dir + "/focus.txt")
+                    if let h = try? FileHandle(forWritingTo: u) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile() } else { try? line.write(to: u, atomically: true, encoding: .utf8) }
+                } }
+                look("打字前"); self.type("字\(i)最后一句"); look("打字后"); usleep(700_000); look("过一会儿")
+                if i > 3 { self.onMain { for w in self.floats?.windows.values.map({ $0 }) ?? [] { self.store.retractSmall(w.id) } }; usleep(300_000) }
+            }) }
         } else if part == 6 {
             steps = [
                 ("61 按 Esc 收回玻璃，在访达里再打开一次应用：玻璃应该落下来", {
