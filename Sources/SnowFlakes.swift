@@ -169,6 +169,7 @@ final class SnowFlakesView: NSView {
             let l = CALayer()
             l.bounds = CGRect(x: 0, y: 0, width: 2 * r, height: 2 * r)
             l.contentsScale = scale
+            l.actions = ["position": NSNull()]   // 改位置时直接到，系统不要自动补一段滑过去的动画
             if bokeh {
                 l.contents = Self.soft
                 l.opacity = 0.28
@@ -190,7 +191,8 @@ final class SnowFlakesView: NSView {
     // 落下和左右晃各一个动画，都从雪的时钟 0 刻算起，所以停下再接着飘、换每秒次数时，位置都接得上
     private func animate(_ f: Flake) {
         let rate = CAFrameRateRange(minimum: 30, maximum: fps, preferred: fps)
-        f.layer.position = CGPoint(x: f.x0, y: 0)
+        // 起点放在它现在该在的位置，切桌面回来时不会先跳到别处
+        f.layer.position = f.at((CACurrentMediaTime() - field.beginTime) * Double(field.speed) + field.timeOffset)
         let y = CABasicAnimation(keyPath: "position.y")
         y.fromValue = -10; y.toValue = f.span - 10
         y.duration = f.span / f.speed
