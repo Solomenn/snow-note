@@ -209,6 +209,60 @@ extension AppDelegate {
                     DispatchQueue.main.async { NSApp.terminate(nil) }
                 }),
             ]
+        } else if part == 8 {
+            // 打完字马上退出：字有没有存下来。环境变量 WORD 是这一次写的字，WHERE 是写在哪，WAIT 是打完等多少毫秒
+            let env = ProcessInfo.processInfo.environment
+            let word = env["WORD"] ?? "字", wait = UInt32(env["WAIT"] ?? "100") ?? 100
+            steps = [("80 写完就退出", {
+                if env["WHERE"] == "small" {
+                    DispatchQueue.main.sync { self.newSmallNote() }; usleep(1_500_000)
+                } else {
+                    self.onMain { if !self.drop.isShown { self.toggleDrop() } }; usleep(1_500_000)
+                }
+                self.type(word); usleep(wait * 1000)
+                DispatchQueue.main.async {
+                    let r = NSApp.keyWindow?.firstResponder as? NSTextView
+                    try? "退出那一刻：光标=\(r != nil) 框里的字=「\(r?.string ?? "")」\n".write(toFile: dir + "/quit_" + word + ".txt", atomically: true, encoding: .utf8)
+                    NSApp.terminate(nil)
+                }
+            })]
+        } else if part == 7 {
+            steps = [
+                ("90 新建小便签写一行，点一下最下面的边（不拖），再写三行：应该还会变高", {
+                    self.key(53); usleep(500_000); DispatchQueue.main.sync { self.showMain() }; usleep(700_000)
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("甲")
+                    usleep(500_000); self.shoot(dir: dir, name: "90a 点之前")
+                    if let w = self.smallWindow(text: "甲") { self.click(self.onMain { NSPoint(x: w.panel.frame.midX, y: w.panel.frame.minY + 14) }) }
+                    usleep(400_000)
+                    if let w = self.smallWindow(text: "甲") { self.click(self.smallText(w)) }
+                    usleep(300_000); self.key(125, flags: .maskCommand)
+                    for s in ["乙", "丙", "丁"] { self.key(36); self.type(s) }
+                }),
+                ("91 点小便签外面 4 点的地方（在主页上）：键盘应该在主页", {
+                    if let w = self.smallWindow(text: "甲") { self.click(self.onMain { NSPoint(x: w.panel.frame.minX + 6, y: w.panel.frame.midY) }) }
+                }),
+                ("92 打开玻璃，点玻璃左边外面 10 点的地方（在主页上）：键盘应该在主页", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    self.click(NSPoint(x: self.onMain { self.drop.panel.frame.minX + 10 }, y: self.snowPoint.y))
+                }),
+                ("93 玻璃上写一行，点一下最下面的边，再写四行：应该还会变高", {
+                    self.click(self.snowPoint); usleep(400_000); self.type("一"); usleep(400_000)
+                    self.click(self.glassEdge(bottom: true)); usleep(400_000)
+                    self.click(self.snowPoint); usleep(400_000); self.key(125, flags: .maskCommand)
+                    for s in ["二", "三", "四", "五"] { self.key(36); self.type(s) }
+                }),
+                ("94 光标在雪上按 Tab，再打字", { self.key(48); self.type("天") }),
+                ("95 主页最小化，再从右键菜单打开主页", {
+                    self.key(53); self.onMain { self.mainWindow?.miniaturize(nil) }; usleep(1_500_000)
+                    self.rightClick(self.menuIcon); usleep(700_000); self.key(125); self.key(36); usleep(800_000)
+                }),
+                ("96 主页写一张主便签，删到最近删除，按 Esc", {
+                    self.pick(self.mainBlank, "新建主便签"); usleep(700_000); self.type("临时"); usleep(600_000)
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "临时" }?.id }) else { return }
+                    let t = self.mainSpot("tile.\(id)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除"); usleep(600_000)
+                    self.pick(self.mainBlank, "最近删除"); usleep(700_000); self.key(53)
+                }),
+            ]
         } else if part == 6 {
             steps = [
                 ("61 按 Esc 收回玻璃，在访达里再打开一次应用：玻璃应该落下来", {
@@ -354,7 +408,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 || part == 7 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
@@ -389,6 +443,7 @@ extension AppDelegate {
         lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 字的透明度=\(UserDefaults.standard.object(forKey: "skyAlpha") ?? "默认") 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
         lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
         lines.append("  剪贴板:「\(NSPasteboard.general.string(forType: .string) ?? "")」 开机时启动=\(SMAppService.mainApp.status == .enabled) 键盘在\(NSApp.keyWindow === mainWindow ? "主页" : NSApp.keyWindow === drop.panel ? "雪景玻璃" : NSApp.keyWindow == nil ? "别处" : "小便签")")
+        lines.append("  主页最小化=\(mainWindow?.isMiniaturized ?? false) 在看最近删除=\(store.binOpen) 减弱动态效果=\(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         lines.append("  垃圾桶: " + store.trash.map { "「\($0.sky)|\($0.text)」" }.joined(separator: " "))
         for n in store.notes {
