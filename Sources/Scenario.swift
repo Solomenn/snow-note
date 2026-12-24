@@ -244,7 +244,7 @@ extension AppDelegate {
                     self.type("买牛奶和鸡蛋"); for i in 1...12 { self.key(36); self.type("第\(i)行") }
                     usleep(500_000); self.shoot2(dir: dir, name: "67a"); self.click(self.menuIcon)
                 }),
-                ("68 在主页的字上滚动：应该看见细滚动条", { self.move(self.firstTileText); usleep(200_000); self.wheel(-30); usleep(150_000); self.shoot2(dir: dir, name: "68a"); self.wheel(60) }),
+                ("68 在主页的字上滚动：应该看见细滚动条", { self.move(self.firstTileText); usleep(200_000); self.wheel(-30); usleep(150_000); self.shoot2(dir: dir, name: "68a"); self.wheel(60); usleep(2_000_000) }),
                 ("69 玻璃开着，点主页的字，按 Esc：玻璃应该还在", { self.click(self.firstTileText); usleep(500_000); self.key(53) }),
                 ("70 右键第一行的词：应该先选中它，选拷贝", {
                     self.click(self.menuIcon); usleep(500_000)
@@ -342,6 +342,8 @@ extension AppDelegate {
                     self.move(self.glassPoint); usleep(200_000); self.move(self.snowPoint); usleep(500_000)
                     self.shoot2(dir: dir, name: "50c"); usleep(1_200_000); self.shoot2(dir: dir, name: "50d")
                     self.type("歇完接着写")
+                    // 关掉旧版本在这台测试机上打开的开机时启动：下一条轨迹里应该一直是关着的
+                    try? SMAppService.mainApp.unregister()
                 }),
             ]
         } else {

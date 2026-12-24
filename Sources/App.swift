@@ -9,6 +9,8 @@ enum Main {
     static var delegate: AppDelegate?
 
     static func main() {
+        // 只在这个应用里：滚动条都用细的，滚动时才出现（不管系统设置里选的是哪一种）。要在应用启动之前设好
+        UserDefaults.standard.set("WhenScrolling", forKey: "AppleShowScrollBars")
         let app = NSApplication.shared
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
@@ -372,6 +374,18 @@ final class DropController {
         }
         panel.level = motion.pinned ? .floating : .statusBar
         panel.onClose = { [weak self] in self?.retract() }
+        // 玻璃上换了一张便签：以前打字的撤销记录是另一张的，清掉。
+        // 不清的话，在这张上按 ⌘Z，会把整张的字都撤掉
+        motion.onSwap = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                for tv in self.host.textViews {
+                    tv.breakUndoCoalescing()
+                    tv.undoManager?.removeAllActions()
+                }
+                self.panel.undoManager?.removeAllActions()
+            }
+        }
 
         let root = DropView(store: store, motion: motion,
                             onRetract: { [weak self] in self?.retract() })

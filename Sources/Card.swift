@@ -12,6 +12,7 @@ final class DropMotion: ObservableObject {
     @Published var focusTick = 0
     @Published var settle: CGFloat = 0   // 玻璃落下来停住时，雪面晃一下：0 = 平时，正数 = 雪面鼓起来一点
     let gusts = Gusts()
+    var onSwap: (() -> Void)?   // 玻璃上的字换成了另一张便签的，或者被主页改了
     @Published var pinned = UserDefaults.standard.bool(forKey: "pinned")
     // 玻璃的宽，和被拖成的高；高没拖过就是 nil（跟着字数变）。存在 UserDefaults 里
     @Published var width: CGFloat = max(CardView.minWidth, CGFloat(UserDefaults.standard.object(forKey: "glassW") as? Double ?? Double(CardView.width)))
@@ -162,8 +163,10 @@ struct CardView: View {
             noteID = n?.id
             dirty = false
             let t = n?.text ?? "", k = n?.sky ?? ""
+            let swapped = t != snowText || k != skyText
             if t != snowText { snowText = t }
             if k != skyText { skyText = k }
+            if swapped { motion.onSwap?() }
         }
     }
 

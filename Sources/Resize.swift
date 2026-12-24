@@ -117,7 +117,7 @@ struct GrabCursor: ViewModifier {
     }
 }
 
-// 盖在文字框上、看不见的一层：让文字框用系统的细滚动条——滚动时出现，停下就消失，不占字的地方。
+// 盖在文字框上、看不见的一层：给文字框的滚动条选颜色。
 // dark：滚动条是深色（雪上用）；不是就用浅色
 struct ThinScroller: NSViewRepresentable {
     let dark: Bool
@@ -128,46 +128,36 @@ struct ThinScroller: NSViewRepresentable {
 final class ThinScrollerView: NSView {
     private let dark: Bool
     private weak var scroll: NSScrollView?
-    private var observer: NSObjectProtocol?
 
     init(dark: Bool) {
         self.dark = dark
         super.init(frame: .zero)
-        // 系统设置里改了"显示滚动条"，系统会把样式换掉：再换回细的
-        observer = NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.async { self?.apply() }
-        }
     }
     required init?(coder: NSCoder) { fatalError() }
-    deinit { if let o = observer { NotificationCenter.default.removeObserver(o) } }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func layout() { super.layout(); DispatchQueue.main.async { [weak self] in self?.apply() } }
 
     func apply() {
         if scroll?.window == nil { scroll = find() }
-        guard let s = scroll else { return }
-        if !s.hasVerticalScroller { s.hasVerticalScroller = true }
-        if s.scrollerStyle != .overlay { s.scrollerStyle = .overlay }
-        if !s.autohidesScrollers { s.autohidesScrollers = true }
         let knob: NSScroller.KnobStyle = dark ? .dark : .light
-        if s.scrollerKnobStyle != knob { s.scrollerKnobStyle = knob }
+        if let s = scroll, s.scrollerKnobStyle != knob { s.scrollerKnobStyle = knob }
     }
 
     // 正好在我下面的那个文字框
     private func find() -> NSScrollView? {
         guard let root = window?.contentView, bounds.width > 0 else { return nil }
         let mine = convert(bounds, to: nil)
-        func look(_ v: NSView) -> NSScrollView? {
-            if let s = v as? NSScrollView, s.documentView is NSTextView {
-                let r = s.convert(s.bounds, to: nil)
-                return mine.contains(NSPoint(x: r.midX, y: r.midY)) && abs(r.width - mine.width) < 30 ? s : nil
-            }
-            for c in v.subviews { if let s = look(c) { return s } }
-            return nil
+        return root.textViews.compactMap(\.enclosingScrollView).first { s in
+            let r = s.convert(s.bounds, to: nil)
+            return mine.contains(NSPoint(x: r.midX, y: r.midY)) && abs(r.width - mine.width) < 30
         }
-        return look(root)
     }
+}
+
+extension NSView {
+    // 我里面所有的文字框
+    var textViews: [NSTextView] { subviews.flatMap { v in (v as? NSTextView).map { [$0] } ?? v.textViews } }
 }
 
 extension NSTextView {
