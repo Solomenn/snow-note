@@ -22,6 +22,31 @@ final class SnowFlakesView: NSView {
         }
     }
 
+    // DIAG
+    static var log: [String] = []
+    static let diag = CommandLine.arguments.contains("--spaces")
+    static func note(_ s: String) { if diag { log.append(String(format: "%.3f ", CACurrentMediaTime()) + s) } }
+    private var probe: Timer?
+    private var lastY: [CGPoint] = []
+    func startProbe() {
+        guard Self.diag, probe == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let now = self.flakes.map { $0.layer.presentation()?.position ?? $0.layer.position }
+            if now.count == self.lastY.count {
+                for (i, p) in now.enumerated() {
+                    let q = self.lastY[i]
+                    if p.y < q.y - 0.3 || abs(p.x - q.x) > 3 || p.y > q.y + 3 {
+                        Self.note("粒\(i) 窗宽\(Int(self.bounds.width)) \(String(format: "%.1f,%.1f → %.1f,%.1f", q.x, q.y, p.x, p.y)) 飘=\(self.running) 半径=\(self.flakes[i].layer.bounds.width / 2)")
+                    }
+                }
+            }
+            self.lastY = now
+        }
+        RunLoop.main.add(t, forMode: .common)
+        probe = t
+    }
+    // DIAG END
     static let idle = 8.0        // 多少秒没动静，就从每秒 60 次降到 30 次
 
     private let count: Int
@@ -70,8 +95,10 @@ final class SnowFlakesView: NSView {
         if let keys { NSEvent.removeMonitor(keys) }
         keys = nil
         guard let w = window else { stop(); return }
+        startProbe()
         tokens.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: w, queue: .main) { [weak self] _ in
             guard let self, let w = self.window else { return }
+            Self.note("看得见=\(w.occlusionState.contains(.visible)) 窗宽\(Int(self.bounds.width))")
             if w.occlusionState.contains(.visible) { self.touch() } else { self.stop() }
         })
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in

@@ -29,43 +29,18 @@ kill -0 $PID || exit 3
 kill $PID
 sleep 1
 
-# 模拟用户：在干净的状态下（没有便签、没有设置）第一次打开，按顺序用一遍；退出后重新打开再看
-rm -rf "$HOME/Library/Application Support/SnowNote"
+# DIAG 切桌面
+D="$HOME/Library/Application Support/SnowNote"; rm -rf "$D" /tmp/spaces; mkdir -p "$D"
+cp scripts/perf_notes.json "$D/notes.json"
 defaults delete com.solomenn.snownote 2>/dev/null || true
-mkdir -p shots/scenario
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario "$PWD/shots/scenario" &
-PID=$!
-for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-sleep 1
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario2 "$PWD/shots/scenario" &
-PID=$!
+defaults write com.solomenn.snownote pinned -bool true
+defaults write com.solomenn.snownote pinnedX -float 200
+defaults write com.solomenn.snownote pinnedY -float 600
+screencapture -v -V 40 shots/film.mov & REC=$!
+sleep 1.5
+./build/SnowNote.app/Contents/MacOS/SnowNote --spaces & PID=$!
 for i in $(seq 1 45); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario/notes.json 2>/dev/null || true
-
-# 第二条轨迹：同样从空白开始
-pkill -x SnowNote 2>/dev/null || true
-rm -rf "$HOME/Library/Application Support/SnowNote"
-defaults delete com.solomenn.snownote 2>/dev/null || true
-mkdir -p shots/scenario_b
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario3 "$PWD/shots/scenario_b" &
-PID=$!
-for i in $(seq 1 160); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-sleep 1
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario4 "$PWD/shots/scenario_b" &
-PID=$!
-for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario_b/notes.json 2>/dev/null || true
-# 量 CPU：雪一直飘，SnowNote 自己应该接近 0
-pkill -x SnowNote 2>/dev/null || true
-sleep 3
-{
-  scripts/perf.sh "" "没开应用"
-  scripts/perf.sh build/SnowNote.app 新版
-} > shots/perf.txt 2>&1 || true
-cat shots/perf.txt
+kill $PID 2>/dev/null || true; wait $REC || true
+cp -r /tmp/spaces shots/ || true
 
 exit 0

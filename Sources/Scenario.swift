@@ -195,6 +195,15 @@ extension AppDelegate {
                     DispatchQueue.main.async { NSApp.terminate(nil) }
                 }),
             ]
+        } else if part == 6 {
+            steps = [
+                ("01 打开主页，全屏（主页自己占一个桌面）", { usleep(2_000_000); DispatchQueue.main.sync { self.showMain(); SnowFlakesView.note("全屏"); self.mainWindow!.toggleFullScreen(nil) }; usleep(3_000_000) }),
+                ("02 ⌃← 切回第一个桌面", { SnowFlakesView.note("左"); self.key(123, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad]); usleep(2_500_000) }),
+                ("03 ⌃→ 切过去", { SnowFlakesView.note("右"); self.key(124, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad]); usleep(2_500_000) }),
+                ("04 ⌃← 切回来", { SnowFlakesView.note("左"); self.key(123, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad]); usleep(2_500_000) }),
+                ("05 退出全屏", { DispatchQueue.main.sync { SnowFlakesView.note("退全屏"); self.mainWindow!.toggleFullScreen(nil) }; usleep(3_000_000)
+                    try? SnowFlakesView.log.joined(separator: "\n").write(toFile: "/tmp/spaces/log.txt", atomically: true, encoding: .utf8) }),
+            ]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
             func slow(_ s: String) { for c in s { self.type(String(c)); usleep(230_000) } }
@@ -257,7 +266,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
