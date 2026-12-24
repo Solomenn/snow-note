@@ -105,3 +105,87 @@ private struct ResizeCursor: ViewModifier {
         }
     }
 }
+
+// 便签最上面那一条能拖：鼠标移上去时，指针变成小手
+struct GrabCursor: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.pointerStyle(.grabIdle)
+        } else {
+            content.onHover { h in (h ? NSCursor.openHand : NSCursor.arrow).set() }
+        }
+    }
+}
+
+// 盖在文字框上、看不见的一层：让文字框用系统的细滚动条——滚动时出现，停下就消失，不占字的地方。
+// dark：滚动条是深色（雪上用）；不是就用浅色
+struct ThinScroller: NSViewRepresentable {
+    let dark: Bool
+    func makeNSView(context: Context) -> ThinScrollerView { ThinScrollerView(dark: dark) }
+    func updateNSView(_ v: ThinScrollerView, context: Context) { v.apply() }
+}
+
+final class ThinScrollerView: NSView {
+    private let dark: Bool
+    private weak var scroll: NSScrollView?
+    private var observer: NSObjectProtocol?
+
+    init(dark: Bool) {
+        self.dark = dark
+        super.init(frame: .zero)
+        // 系统设置里改了"显示滚动条"，系统会把样式换掉：再换回细的
+        observer = NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.async { self?.apply() }
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    deinit { if let o = observer { NotificationCenter.default.removeObserver(o) } }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func layout() { super.layout(); DispatchQueue.main.async { [weak self] in self?.apply() } }
+
+    func apply() {
+        if scroll?.window == nil { scroll = find() }
+        guard let s = scroll else { return }
+        if !s.hasVerticalScroller { s.hasVerticalScroller = true }
+        if s.scrollerStyle != .overlay { s.scrollerStyle = .overlay }
+        if !s.autohidesScrollers { s.autohidesScrollers = true }
+        let knob: NSScroller.KnobStyle = dark ? .dark : .light
+        if s.scrollerKnobStyle != knob { s.scrollerKnobStyle = knob }
+    }
+
+    // 正好在我下面的那个文字框
+    private func find() -> NSScrollView? {
+        guard let root = window?.contentView, bounds.width > 0 else { return nil }
+        let mine = convert(bounds, to: nil)
+        func look(_ v: NSView) -> NSScrollView? {
+            if let s = v as? NSScrollView, s.documentView is NSTextView {
+                let r = s.convert(s.bounds, to: nil)
+                return mine.contains(NSPoint(x: r.midX, y: r.midY)) && abs(r.width - mine.width) < 30 ? s : nil
+            }
+            for c in v.subviews { if let s = look(c) { return s } }
+            return nil
+        }
+        return look(root)
+    }
+}
+
+extension NSTextView {
+    // 字比框多时，离开以后回到第一行，下次看到的是开头
+    func scrollToFirstLine() { scroll(.zero) }
+
+    // 鼠标（屏幕坐标 p）正指着的那个词；指着空白就返回 nil
+    func word(at p: NSPoint) -> NSRange? {
+        guard let w = window, !string.isEmpty else { return nil }
+        let text = string as NSString
+        let i = characterIndexForInsertion(at: convert(w.convertPoint(fromScreen: p), from: nil))
+        for k in [i, i - 1] where k >= 0 && k < text.length {
+            let one = text.rangeOfComposedCharacterSequence(at: k)
+            guard firstRect(forCharacterRange: one, actualRange: nil).contains(p) else { continue }
+            let r = selectionRange(forProposedRange: NSRange(location: k, length: 0), granularity: .selectByWord)
+            let blank = text.substring(with: r).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            return blank ? nil : r
+        }
+        return nil
+    }
+}

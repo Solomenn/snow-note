@@ -52,6 +52,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return e
         }
 
+        // 刚删完便签按 ⌘Z：放回来（连着删了几张，就一张一张放回来）。
+        // 删完又按了别的键（Esc 除外）：⌘Z 变回撤销打字
+        undoMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self, NSApp.modalWindow == nil, let last = self.store.undoDeletes.last else { return e }
+            let mods = e.modifierFlags.intersection([.command, .shift, .option, .control])
+            if mods == .command && e.charactersIgnoringModifiers == "z" {
+                withAnimation(.easeInOut(duration: 0.25)) { self.store.restore(last) }
+                return nil
+            }
+            if e.keyCode != 53 { self.store.undoDeletes = [] }
+            return e
+        }
+
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let b = item.button {
             b.target = self
@@ -88,16 +101,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         CaretRest.start()
 
-        // 第一次打开时，自动设成开机启动
-        if !UserDefaults.standard.bool(forKey: "didSetupLogin") {
-            UserDefaults.standard.set(true, forKey: "didSetupLogin")
-            try? SMAppService.mainApp.register()
-        }
-
         let args = CommandLine.arguments
+        // 第一次打开应用：玻璃自己落下来，让人看见它在哪。以后再打开就不自动落了。
+        // didSetupLogin 是旧版本留下的记号：有它就说明以前打开过
+        let d = UserDefaults.standard
+        let first = !d.bool(forKey: "openedBefore") && !d.bool(forKey: "didSetupLogin")
+        d.set(true, forKey: "openedBefore")
+        if first && !args.contains("--demo") { dropWhenIconReady() }
+
         if let i = args.firstIndex(of: "--scenario"), i + 1 < args.count { runScenario(part: 1, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario2"), i + 1 < args.count { runScenario(part: 2, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario3"), i + 1 < args.count { runScenario(part: 3, dir: args[i + 1]) }
+        if let i = args.firstIndex(of: "--scenario6"), i + 1 < args.count { runScenario(part: 6, dir: args[i + 1]) }
         if args.contains("--film") { FX.force = true; runScenario(part: 5, dir: "/tmp/film") }
         if let i = args.firstIndex(of: "--scenario4"), i + 1 < args.count { runScenario(part: 4, dir: args[i + 1]) }
 
@@ -113,6 +128,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var shownLit: Bool?
 
     private var firstClickMonitor: Any?
+    private var undoMonitor: Any?
     var rightClickMonitor: Any?
 
     // 雪景玻璃右键"新建小便签"：开一张空白的在最前面，光标放进去；没固定的雪景玻璃先收回去
@@ -133,6 +149,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showMenu()
         } else {
             toggleDrop()
+        }
+    }
+
+    // 应用已经开着，又在访达、启动台里打开一次：玻璃落下来，光标在雪上
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if drop.isShown { drop.focusSnow() } else { toggleDrop() }
+        return false
+    }
+
+    // 刚打开应用时，菜单栏图标要过一会儿才放到位；玻璃挂在图标下面，所以等图标到了屏幕顶上再落，最多等 3 秒
+    private func dropWhenIconReady(_ tries: Int = 30) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            guard !self.drop.isShown else { return }
+            let ready = self.item.button?.window.map { w in
+                NSScreen.screens.contains { $0.frame.contains(w.frame.origin) && w.frame.maxY > $0.frame.maxY - 60 }
+            } ?? false
+            if ready || tries == 0 { self.toggleDrop() } else { self.dropWhenIconReady(tries - 1) }
         }
     }
 
@@ -186,7 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showMain() {
         if mainWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
+            let w = HomeWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 600),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
             w.titlebarAppearsTransparent = true
@@ -242,8 +275,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// 光标离开一块字时，这块字回到第一行
+extension NSWindow {
+    func leave(_ old: NSResponder?) {
+        if let tv = old as? NSTextView, tv !== firstResponder { tv.scrollToFirstLine() }
+    }
+}
+
+// 主页的窗口
+final class HomeWindow: NSWindow {
+    override func makeFirstResponder(_ r: NSResponder?) -> Bool {
+        let old = firstResponder
+        defer { leave(old) }
+        return super.makeFirstResponder(r)
+    }
+}
+
+// 雪景玻璃、小便签的窗口
 final class KeyPanel: NSPanel {
+    var onClose: (() -> Void)?   // 按 ⌘W 时做什么：收回
     override var canBecomeKey: Bool { true }
+
+    override func makeFirstResponder(_ r: NSResponder?) -> Bool {
+        let old = firstResponder
+        defer { leave(old) }
+        return super.makeFirstResponder(r)
+    }
+
+    // 去了别的窗口：小便签里的光标还留着，字先回到第一行
+    override func resignKey() {
+        super.resignKey()
+        (firstResponder as? NSTextView)?.scrollToFirstLine()
+    }
+
+    // 这两种窗口没有红色关闭按钮，系统不理 ⌘W，所以自己接
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        let mods = e.modifierFlags.intersection([.command, .shift, .option, .control])
+        if mods == .command, e.charactersIgnoringModifiers == "w", let onClose { onClose(); return true }
+        return super.performKeyEquivalent(with: e)
+    }
 }
 
 // 管那块落下来的玻璃所在的透明小窗：放在积雪图标正下方，落下来 / 升回去。
@@ -301,6 +371,7 @@ final class DropController {
             pinnedTopLeft = NSPoint(x: d.double(forKey: "pinnedX"), y: d.double(forKey: "pinnedY"))
         }
         panel.level = motion.pinned ? .floating : .statusBar
+        panel.onClose = { [weak self] in self?.retract() }
 
         let root = DropView(store: store, motion: motion,
                             onRetract: { [weak self] in self?.retract() })
@@ -456,6 +527,8 @@ final class DropController {
                 guard let self else { return e }
                 // 正弹着"彻底删掉"的确认：Esc 是取消那个确认，不动玻璃
                 if NSApp.modalWindow != nil { return e }
+                // 光标在主页或小便签里：按键和玻璃没关系
+                guard e.window === self.panel else { return e }
                 // 拼音还没选定：Esc 是取消拼音，交给输入法，不动玻璃
                 if (e.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return e }
                 if e.keyCode == 53 {   // Esc：没钉住 → 直接把玻璃收回去（字已经存好）；钉住了 → 只把光标移出来

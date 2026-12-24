@@ -106,7 +106,7 @@ struct CardView: View {
         let note = store.current
         VStack(alignment: .leading, spacing: 0) {
             // 顶上空着的一条：按住它可以拖动玻璃。功能都在右键菜单里
-            Color.clear.frame(height: 37)
+            Color.clear.frame(height: 37).contentShape(Rectangle()).modifier(GrabCursor())
 
             // 玻璃上的字
             FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(skyAlpha),
@@ -152,7 +152,8 @@ struct CardView: View {
 
     // 便签在别处被改了（主页、换了挂在菜单栏的便签）：没在打字时，把新内容拿过来。
     private func reload(_ n: Note?) {
-        if let n, noteID == nil, focus != nil {
+        // 玻璃上的字和这张便签一样，才是刚写出来的；不一样就是放回来的旧便签，要把它的字拿过来
+        if let n, noteID == nil, focus != nil, dirty || (n.text == snowText && n.sky == skyText) {
             noteID = n.id          // 刚在空玻璃上写出一张新便签，就是它
             return
         }
@@ -228,7 +229,7 @@ struct FreeText: View {
             .foregroundColor(color)
             .tint(color)
             .scrollContentBackground(.hidden)
-            .scrollIndicators(.never)
+            .overlay(ThinScroller(dark: fx == .snow).allowsHitTesting(false))
             .overlay { if let fx { TypeFX(style: fx, text: text, gusts: gusts).allowsHitTesting(false) } }
             // 里面的文字框马上变到新高度（不然会先滚上去再滚回来），外框再慢慢跟上
             .frame(height: fill ? nil : height)

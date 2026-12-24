@@ -160,6 +160,9 @@ final class Store: ObservableObject {
         return n.id
     }
 
+    // 刚删掉的几张，最后删的在最后面：按 ⌘Z 时从最后一张开始放回去。接着打了别的字就清空，⌘Z 又变回撤销打字
+    var undoDeletes: [UUID] = []
+
     // 删一张：写了字的放进 trash（主页右键"最近删除"），能放回去；一个字都没有的直接没了
     func delete(_ id: UUID) {
         NotificationCenter.default.post(name: .snowFlush, object: nil)   // 刚打的、还没存的字先存好
@@ -174,12 +177,14 @@ final class Store: ObservableObject {
         n.wasFloating = n.floating
         n.floating = false
         trash.insert(n, at: 0)
+        undoDeletes.append(id)
     }
 
     // 从垃圾桶放回主页原来的位置。删的时候开着的小便签，重新开出来；
     // 删的时候在雪景玻璃上的便签，雪景玻璃现在空着就回到玻璃上，玻璃上已经写了别的便签就只回主页
     func restore(_ id: UUID) {
         NotificationCenter.default.post(name: .snowFlush, object: nil)   // 玻璃上刚打的、还没存的字先存好，再看玻璃是不是空着
+        undoDeletes.removeAll { $0 == id }
         guard let i = trash.firstIndex(where: { $0.id == id }) else { return }
         var n = trash.remove(at: i)
         let at = min(max(n.slot ?? 0, 0), notes.count)
@@ -219,7 +224,10 @@ final class Store: ObservableObject {
     }
 
     // 从垃圾桶里彻底删掉
-    func erase(_ id: UUID) { trash.removeAll { $0.id == id } }
+    func erase(_ id: UUID) {
+        undoDeletes.removeAll { $0 == id }
+        trash.removeAll { $0.id == id }
+    }
 
     // 改菜单栏玻璃上那张便签：snow 是雪上的字，sky 是玻璃上的字；传 nil 的那块不动。
     // 还没有这张便签、又写了字时，新建一张并挂到菜单栏。
@@ -233,8 +241,8 @@ final class Store: ObservableObject {
         }
     }
 
-    // 刚新建、要把光标放进去的那张小便签（小窗打开时用一次就清掉）
-    var pendingFocus: UUID?
+    // 要把光标放进去的那张便签（光标放进去以后就清掉）
+    @Published var pendingFocus: UUID?
 
     // 新建一张空白小便签，直接开在最前面（不挂到菜单栏）
     func newFloatingNote() {
@@ -253,10 +261,13 @@ final class Store: ObservableObject {
         if n.isBlank { delete(id) } else { setFloating(id, false) }
     }
 
-    // 主页上的 +：新建一张雪景便签，光标放进它的雪上
+    // 主页右键"新建主便签"。主页上有没有空白的主便签？
+    // 有 → 光标直接放进那张空白的，不再多建一张
+    // 没有 → 新建一张，光标放进它的雪上
     func newSnowNote() {
+        NotificationCenter.default.post(name: .snowFlush, object: nil)   // 刚打的、还没存的字先存好，再看哪张是空白的
         binOpen = false
-        pendingFocus = add()
+        pendingFocus = shown(small: false).first(where: \.isBlank)?.id ?? add()
     }
 
     // 开在最前面 / 收回

@@ -10,7 +10,7 @@ cp scripts/perf_notes.json "$D/notes.json"
 defaults write com.solomenn.snownote pinned -bool true
 defaults write com.solomenn.snownote pinnedX -float 200
 defaults write com.solomenn.snownote pinnedY -float 600
-defaults write com.solomenn.snownote didSetupLogin -bool true
+defaults write com.solomenn.snownote openedBefore -bool true
 secs() { ps -axo cputime=,comm= | awk -v n="$1" '{c=$1; $1=""; k=split($0,q,"/"); if (q[k]==n || $0==" "n) {m=split(c,t,":"); s=0; for(i=1;i<=m;i++) s=s*60+t[i]; T+=s}} END {printf "%.2f", T+0}'; }
 span() {  # 名字 秒数
   a1=$(secs SnowNote); b1=$(secs WindowServer); c1=$(secs MenuBarAgent)

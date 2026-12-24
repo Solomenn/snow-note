@@ -11,10 +11,13 @@ final class FloatNotesManager {
     private(set) var windows: [UUID: FloatNoteWindow] = [:]
     private var sub: AnyCancellable?
     private var mouseMonitor: Any?
+    private var keyMonitor: Any?
+    private var launching = true   // 正在把上次开着的小便签开出来
 
     init(store: Store) {
         self.store = store
         sync()
+        launching = false
         // 便签每变一次，对一遍：该开的开，该关的关，开着的重新量高度
         sub = store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.sync() }
@@ -22,6 +25,14 @@ final class FloatNotesManager {
         // 接上、拔掉外接屏时：落到屏幕外面的小窗挪回来
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.keepOnScreen()
+        }
+        // 光标在小窗里按 Esc：收回这张。拼音还没选定时，Esc 是取消拼音，交给输入法
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self, e.keyCode == 53, NSApp.modalWindow == nil,
+                  let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
+            if (win.panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return e }
+            self.store.retractSmall(win.id)
+            return nil
         }
         // 小窗上的鼠标：按住最上面那一条就拖动
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in
@@ -50,7 +61,7 @@ final class FloatNotesManager {
             windows[id] = nil
         }
         for id in want.sorted(by: { $0.uuidString < $1.uuidString }) where windows[id] == nil {
-            windows[id] = FloatNoteWindow(store: store, id: id, cascade: windows.count)
+            windows[id] = FloatNoteWindow(store: store, id: id, others: windows.values.map { $0.panel.frame }, launching: launching)
         }
         windows.values.forEach { $0.relayout() }
     }
@@ -74,7 +85,8 @@ final class FloatNoteWindow {
     let panel: KeyPanel
     private let host: NSHostingView<AnyView>
 
-    init(store: Store, id: UUID, cascade: Int) {
+    // others：已经开着的小便签在屏幕上的外框。launching：是不是正在把上次开着的开出来
+    init(store: Store, id: UUID, others: [NSRect], launching: Bool) {
         self.store = store
         self.id = id
         dims = FloatSize(store.notes.first { $0.id == id })
@@ -90,18 +102,23 @@ final class FloatNoteWindow {
         host = FirstClickHostingView(rootView: AnyView(FloatNoteView(store: store, id: id, dims: dims).environment(\.colorScheme, .dark)))
         panel.contentView = host
 
-        // 位置：便签里记过就放回原处；没记过就从屏幕中间往右下错开一点（按已经钉着的张数错开）
+        panel.onClose = { [weak store] in store?.retractSmall(id) }   // ⌘W：收回这张
+
+        // 位置：
+        // 便签里记过位置吗？没记过 → 从屏幕中间开始，找一处不压着别的小便签的空地
+        // 记过，正在重新打开应用 → 放回原处，和退出前一样
+        // 记过，单独重新开这一张 → 放回原处；那里已经被别的小便签占了一半以上，就在旁边找空地
         let size = host.fittingSize
         if let n = store.notes.first(where: { $0.id == id }), let x = n.fx, let y = n.fy {
-            panel.setFrame(NSRect(x: x, y: y - size.height, width: size.width, height: size.height), display: true)
+            let saved = NSRect(x: x, y: y - size.height, width: size.width, height: size.height)
+            panel.setFrame(saved, display: true)
+            if !launching, Self.covered(saved, by: others), let f = (panel.screen ?? NSScreen.main)?.visibleFrame {
+                place(Self.freeSpot(from: saved, in: f, others: others))
+            }
         } else if let screen = NSScreen.main {
             let f = screen.visibleFrame
-            let x = f.midX - size.width / 2 + CGFloat(cascade) * 28
-            let top = f.midY + 120 - CGFloat(cascade) * 28
-            panel.setFrame(NSRect(x: x, y: top - size.height, width: size.width, height: size.height), display: true)
-            // 第一次出现的位置也记下来：以后关掉再打开、或重开应用，都回到这里
-            let (s, i, px, py) = (store, id, Double(panel.frame.minX), Double(panel.frame.maxY))
-            DispatchQueue.main.async { s.setFloatPosition(i, x: px, y: py) }   // 等这个窗口登记好再改数据
+            let start = NSRect(x: f.midX - size.width / 2, y: f.midY + 120 - size.height, width: size.width, height: size.height)
+            place(Self.freeSpot(from: start, in: f, others: others))
         }
         panel.orderFrontRegardless()
         // 刚用 + 开出来的：切到前台、接管键盘（等雪景玻璃收完，0.35 秒后再接一次，免得被它抢回去）
@@ -120,6 +137,43 @@ final class FloatNoteWindow {
             self.store.setFloatPosition(self.id, x: Double(self.panel.frame.minX), y: Double(self.panel.frame.maxY))
         }
         DispatchQueue.main.async { [weak self] in self?.keepOnScreen() }   // 等这个窗口登记好再改数据
+    }
+
+    // 放到 r，并记下来：以后关掉再打开、或重开应用，都回到这里
+    private func place(_ r: NSRect) {
+        panel.setFrame(r, display: true)
+        let (s, i, px, py) = (store, id, Double(r.minX), Double(r.maxY))
+        DispatchQueue.main.async { s.setFloatPosition(i, x: px, y: py) }   // 等这个窗口登记好再改数据
+    }
+
+    // 便签自己的外框：窗口四周各有 10 点是留给阴影的
+    private static func card(_ window: NSRect) -> NSRect { window.insetBy(dx: 10, dy: 10) }
+
+    // r 和某一张开着的小便签重叠，重叠的地方超过较小那张的一半
+    static func covered(_ r: NSRect, by others: [NSRect]) -> Bool {
+        let a = card(r)
+        return others.contains { o in
+            let b = card(o), x = a.intersection(b)
+            return x.width * x.height > min(a.width * a.height, b.width * b.height) / 2
+        }
+    }
+
+    // 从 start 开始找一处空地：先看同一排的右边、左边，再看下一排，最后看上面几排，相邻两张隔 10 点。
+    // 整个屏幕都占满时，就放在 start 往右下错开一点的地方
+    static func freeSpot(from start: NSRect, in f: NSRect, others: [NSRect]) -> NSRect {
+        let taken = others.map(card)
+        let dx = start.width - 10, dy = start.height - 10
+        let down = Array(0...max(0, Int((start.minY - f.minY) / dy)))
+        let up = (1...max(1, Int((f.maxY - start.maxY) / dy))).map { -$0 }
+        for row in down + up {
+            for col in [0, 1, -1, 2, -2, 3, -3, 4, -4] {
+                let r = start.offsetBy(dx: CGFloat(col) * dx, dy: -CGFloat(row) * dy)
+                let c = card(r)
+                if f.contains(c), !taken.contains(where: { $0.intersects(c) }) { return r }
+            }
+        }
+        let k = CGFloat(others.count % 8) * 28
+        return start.offsetBy(dx: k, dy: -k)
     }
 
     // 原来的位置已经不在任何屏幕上（例如拔掉了外接屏）：挪回现在的屏幕。挪完由上面那段"拖到新位置后"记下来
@@ -187,7 +241,7 @@ struct FloatNoteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             // 最上面空着的一条：按住拖动。收回在右键菜单里
-            Color.clear.frame(height: FloatNoteView.handle + 4)
+            Color.clear.frame(height: FloatNoteView.handle + 4).contentShape(Rectangle()).modifier(GrabCursor())
             FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
                      lineHeight: 19, charsPerLine: max(1, Int((dims.w - 14) / 14)), minLines: 1, maxLines: 14,
                      fill: dims.h != nil)

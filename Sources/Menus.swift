@@ -76,12 +76,16 @@ extension AppDelegate {
             let p = content.superview?.convert(e.locationInWindow, from: nil) ?? e.locationInWindow
             if let tv = content.hitTest(p) as? NSTextView {
                 if w.firstResponder !== tv { w.makeFirstResponder(tv) }
+                // 没选中字：先选中鼠标指着的那个词，和 Mac 自带的应用一样，接着就能剪切、拷贝
+                if tv.selectedRange().length == 0, !tv.hasMarkedText(), let r = tv.word(at: w.convertPoint(toScreen: e.locationInWindow)) {
+                    tv.setSelectedRange(r)
+                }
                 if !m.items.isEmpty { m.addItem(.separator()) }
                 let picked = tv.selectedRange().length > 0
                 for (title, icon, on, act) in [
-                    ("剪切", "scissors", picked, { tv.cut(nil) }),
+                    ("剪切", "scissors", picked, { self.store.undoDeletes = []; tv.cut(nil) }),
                     ("拷贝", "doc.on.doc", picked, { tv.copy(nil) }),
-                    ("粘贴", "doc.on.clipboard", NSPasteboard.general.string(forType: .string) != nil, { tv.pasteAsPlainText(nil) }),
+                    ("粘贴", "doc.on.clipboard", NSPasteboard.general.string(forType: .string) != nil, { self.store.undoDeletes = []; tv.pasteAsPlainText(nil) }),
                     ("全选", "character.textbox", !tv.string.isEmpty, { tv.selectAll(nil) }),
                 ] as [(String, String, Bool, () -> Void)] {
                     let item = ActionItem(title, icon, act)
@@ -112,7 +116,7 @@ extension AppDelegate {
             m.addItem(ActionItem("收回", "xmark") { self.drop.retract() })
             if let n = store.current, !n.isBlank {
                 m.addItem(.separator())   // 收回和删除隔开，免得手滑点错
-                m.addItem(ActionItem("删除", "trash") { self.store.delete(n.id) })
+                m.addItem(ActionItem("删除", "trash") { self.deleteHere(n.id) })
             }
             return m
         }
@@ -123,7 +127,7 @@ extension AppDelegate {
             m.addItem(.separator())
             m.addItem(ActionItem("收回", "xmark") { self.store.retractSmall(id) })
             m.addItem(.separator())
-            m.addItem(ActionItem("删除", "trash") { self.store.delete(id) })
+            m.addItem(ActionItem("删除", "trash") { self.deleteHere(id) })
             return m
         }
         guard w === mainWindow else { return nil }
@@ -172,6 +176,13 @@ extension AppDelegate {
         NotificationCenter.default.post(name: .snowFlush, object: nil)
         withAnimation(.easeInOut(duration: 0.25)) { store.currentID = id }
         if !drop.isShown { toggleDrop() }
+    }
+
+    // 在雪景玻璃、小便签上右键删除：先切到前台。
+    // 不切的话，小便签一关，键盘就回到别的应用，紧接着按的 ⌘Z 会撤销别的应用里的东西
+    private func deleteHere(_ id: UUID) {
+        NSApp.activate(ignoringOtherApps: true)
+        store.delete(id)
     }
 
     // 彻底删掉找不回来，所以先问一次。选"彻底删掉"返回 true；选"取消"或按 Esc 返回 false

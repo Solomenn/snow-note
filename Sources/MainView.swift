@@ -41,6 +41,7 @@ struct MainView: View {
             // 空白的小便签不显示，写了字才出现；雪景便签空着也显示（主页 + 新建的就是空的）。
             let snowNotes = store.shown(small: false)
             let smallNotes = store.shown(small: true)
+            ScrollViewReader { proxy in
             ScrollView {
                 if store.binOpen {
                     LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
@@ -84,6 +85,11 @@ struct MainView: View {
             .scrollContentBackground(.hidden)
             // 拖到便签之外的空处松手：也算拖完
             .onDrop(of: [.snowNote], isTargeted: nil) { _ in dragging = nil; return true }
+            // 光标要放进去的那张可能在下面看不见的地方：先滚到它那里
+            .onChange(of: store.pendingFocus) { _, id in
+                if let id { withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(id) } }
+            }
+            }
         }
         .background(
             ZStack {
@@ -115,7 +121,7 @@ struct NoteTile: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: 26).contentShape(Rectangle())
+            Color.clear.frame(height: 26).contentShape(Rectangle()).modifier(GrabCursor())
 
             // 玻璃上的字
             editor($skyDraft, font: .system(size: 13), color: .white.opacity(skyAlpha), height: 56, fx: .sky)
@@ -147,6 +153,10 @@ struct NoteTile: View {
                 DispatchQueue.main.async { focus = .snow; focused() }
             }
         }
+        // 已经在主页上的空白便签，右键"新建主便签"时光标放进它
+        .onChange(of: autoFocus) { _, on in
+            if on { DispatchQueue.main.async { focus = .snow; focused() } }
+        }
         // 打字只改这张便签自己的草稿，停手 0.3 秒后才写回便签
         .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in
             if let p = pending { p.perform(); p.cancel(); pending = nil }
@@ -170,7 +180,7 @@ struct NoteTile: View {
                 .foregroundColor(color)
                 .tint(color)
                 .scrollContentBackground(.hidden)
-                .scrollIndicators(.never)
+                .overlay(ThinScroller(dark: fx == .snow).allowsHitTesting(false))
                 .frame(height: height)
                 .overlay(TypeFX(style: fx, text: text.wrappedValue).allowsHitTesting(false))
         }
@@ -251,14 +261,13 @@ struct SmallTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Color.clear.frame(height: 14).contentShape(Rectangle())
+            Color.clear.frame(height: 24).contentShape(Rectangle()).modifier(GrabCursor())
             FreeText(text: $snowDraft, font: .system(size: 14), color: .white.opacity(0.92),
                      lineHeight: 19, charsPerLine: 17, minLines: 1, maxLines: 10)
                 .spot("smalltext.\(note.id)")
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)
-        .padding(.top, 10)
         .padding(.bottom, 12)
         .background(
             ZStack {
