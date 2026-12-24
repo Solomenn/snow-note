@@ -3,6 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>SnowNote</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleIdentifier</key><string>com.solomenn.snownote</string>
   <key>CFBundleName</key><string>积雪便签</string>
   <key>CFBundleDisplayName</key><string>积雪便签</string>
