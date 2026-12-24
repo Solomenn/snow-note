@@ -99,9 +99,11 @@ final class Store: ObservableObject {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SnowNote", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        url = dir.appendingPathComponent("notes.json")
-        if let data = try? Data(contentsOf: url!),
-           let s = try? JSONDecoder().decode(Saved.self, from: data) {
+        let file = dir.appendingPathComponent("notes.json")
+        url = file
+        let (loaded, trouble) = Store.load(file)
+        problem = trouble
+        if let s = loaded {
             // 删掉超过 30 天的，不再留着
             trash = (s.trash ?? []).filter { Date().timeIntervalSince($0.binned ?? Date()) < 30 * 86400 }
             // 旧版本第一次打开时自动塞进去的那张说明便签：删掉
@@ -113,6 +115,48 @@ final class Store: ObservableObject {
             }
             currentID = notes.contains { $0.id == s.currentID } ? s.currentID : nil
         }
+        if trouble != nil { saveNow() }   // 坏文件已经挪开，马上把备份里的便签存成新的 notes.json
+    }
+
+    // 便签文件读不出来时，要告诉用户的话；一切正常就是 nil
+    private(set) var problem: (title: String, detail: String)?
+
+    private static func backup(of file: URL) -> URL { file.deletingLastPathComponent().appendingPathComponent("notes.backup.json") }
+
+    // 读便签文件 file（notes.json）。
+    // 没有这个文件 → 第一次用，从空的开始
+    // 读得出来 → 就用它，同时抄一份到 notes.backup.json
+    // 读不出来 → 坏文件改个名字留着，不盖掉它；改用 notes.backup.json。备份也没有，就从空的开始
+    private static func load(_ file: URL) -> (Saved?, (title: String, detail: String)?) {
+        let fm = FileManager.default, spare = backup(of: file)
+        guard fm.fileExists(atPath: file.path) else { return (nil, nil) }
+        if let data = try? Data(contentsOf: file), let s = try? JSONDecoder().decode(Saved.self, from: data) {
+            try? data.write(to: spare, options: .atomic)
+            return (s, nil)
+        }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_CN")
+        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        let name = "notes 坏了 \(f.string(from: Date())).json"
+        try? fm.moveItem(at: file, to: file.deletingLastPathComponent().appendingPathComponent(name))
+        let kept = "坏了的文件还留着，在“资源库/Application Support/SnowNote”里，名字是“\(name)”。"
+        if let data = try? Data(contentsOf: spare), let s = try? JSONDecoder().decode(Saved.self, from: data) {
+            f.dateFormat = "M月d日 HH:mm"
+            let when = (try? fm.attributesOfItem(atPath: spare.path)[.modificationDate]) as? Date
+            return (s, ("便签文件坏了，已经换成备份", "备份是\(when.map { f.string(from: $0) } ?? "之前")存的，那以后写的字可能不在里面。\n\n" + kept))
+        }
+        return (nil, ("便签文件坏了，读不出来", "也没有能用的备份，所以现在是空的。\n\n" + kept))
+    }
+
+    // 把便签写进 file。应用一直开着不关时，备份会越来越旧：离上次备份满 1 小时，就顺便也写一份备份
+    private static func write(_ s: Saved, to file: URL) {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted]
+        guard let data = try? enc.encode(s) else { return }
+        try? data.write(to: file, options: .atomic)
+        let spare = backup(of: file)
+        let last = (try? FileManager.default.attributesOfItem(atPath: spare.path)[.modificationDate]) as? Date
+        if last.map({ Date().timeIntervalSince($0) > 3600 }) ?? true { try? data.write(to: spare, options: .atomic) }
     }
 
     private func loadDemo() {
@@ -130,11 +174,7 @@ final class Store: ObservableObject {
         guard let url else { return }
         pending?.cancel()
         let snapshot = Saved(notes: notes, currentID: currentID, trash: trash)
-        let work = DispatchWorkItem {
-            let enc = JSONEncoder()
-            enc.outputFormatting = [.prettyPrinted]
-            if let data = try? enc.encode(snapshot) { try? data.write(to: url, options: .atomic) }
-        }
+        let work = DispatchWorkItem { Store.write(snapshot, to: url) }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
@@ -143,9 +183,7 @@ final class Store: ObservableObject {
     func saveNow() {
         guard let url else { return }
         pending?.cancel()
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted]
-        if let data = try? enc.encode(Saved(notes: notes, currentID: currentID, trash: trash)) { try? data.write(to: url, options: .atomic) }
+        Store.write(Saved(notes: notes, currentID: currentID, trash: trash), to: url)
     }
 
     var currentIndex: Int? { notes.firstIndex { $0.id == currentID } }
@@ -329,6 +367,11 @@ extension Color {
 
 enum Fonts {
     static func round(_ size: CGFloat, _ w: Font.Weight = .semibold) -> Font { .system(size: size, weight: w, design: .rounded) }
+    // 和 round 一样的字体，给量行数用
+    static func nsRound(_ size: CGFloat, _ w: NSFont.Weight) -> NSFont {
+        let f = NSFont.systemFont(ofSize: size, weight: w)
+        return f.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: size) } ?? f
+    }
     static func mono(_ size: CGFloat) -> Font { .system(size: size, weight: .regular, design: .monospaced) }
 }
 

@@ -37,7 +37,9 @@
 
 图标上方飘着三粒雪，表示雪景玻璃那张便签的雪上写了字；不下雪，表示还是空的。
 
-数据存在 `~/Library/Application Support/SnowNote/notes.json`。
+数据存在 `~/Library/Application Support/SnowNote/notes.json`。同一个文件夹里的 `notes.backup.json` 是备份，每次打开应用时更新，一直开着时每小时更新一次；`notes.json` 坏了，会自动换成备份，坏了的文件改名留着。
+
+同时只开一份：旧版还开着时打开新版，旧版会存好、自动退出。
 
 ## 安装
 

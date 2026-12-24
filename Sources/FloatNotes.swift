@@ -267,7 +267,7 @@ struct FloatNoteView: View {
             // 最上面空着的一条：按住拖动。收回在右键菜单里
             Color.clear.frame(height: FloatNoteView.handle + 4).contentShape(Rectangle()).modifier(GrabCursor())
             FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
-                     lineHeight: 19, charsPerLine: max(1, Int((dims.w - 14) / 14)), minLines: 1, maxLines: 14,
+                     lineHeight: 19, measure: .systemFont(ofSize: 14), width: dims.w - 20, minLines: 1, maxLines: 14,
                      fill: dims.h != nil)
                 .spot("floattext.\(id)")
                 .focused($focus, equals: .snow)

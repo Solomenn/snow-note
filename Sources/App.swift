@@ -18,11 +18,39 @@ enum Main {
             Snapshot.run(dir: args[i + 1])
             return
         }
+        OnlyOne.quitOthers()   // 要在读便签之前：先开的那份退出时会把刚打的字存好
         let d = AppDelegate()
         delegate = d
         app.delegate = d
         app.setActivationPolicy(.accessory)
         app.run()
+    }
+}
+
+// 同时只开一份应用。两份各存各的，后存的会盖掉先存的，便签就丢了。
+// 例子：旧版还开着，又打开刚下载的新版 → 新版让旧版存好、退出，等它退完再去读便签。
+enum OnlyOne {
+    static func quitOthers() {
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        let me = getpid()
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: id) where app.processIdentifier != me {
+            let pid = app.processIdentifier
+            // 比我后打开的：不用管，它会来让我退出
+            if started(pid) > started(me) || (started(pid) == started(me) && pid > me) { continue }
+            app.terminate()
+            // 最多等 5 秒；还不退就强行关掉（打的字停手 0.7 秒就已经存过了）
+            for _ in 0..<100 where kill(pid, 0) == 0 { usleep(50_000) }
+            if kill(pid, 0) == 0 { app.forceTerminate(); usleep(300_000) }
+        }
+    }
+
+    // 一个进程是什么时候打开的（1970 年到那时的秒数）；查不到返回 0
+    private static func started(_ pid: pid_t) -> Double {
+        var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
+        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return 0 }
+        let t = info.kp_proc.p_starttime
+        return Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000
     }
 }
 
@@ -135,6 +163,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         CaretRest.start()
 
+        // 便签文件坏了：告诉用户现在看到的是哪来的、坏文件在哪
+        if let p = store.problem {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                let a = NSAlert()
+                a.window.appearance = NSAppearance(named: .darkAqua)
+                a.messageText = p.title
+                a.informativeText = p.detail
+                a.addButton(withTitle: "好")
+                a.runModal()
+            }
+        }
+
         let args = CommandLine.arguments
         // 第一次打开应用：玻璃自己落下来，让人看见它在哪。以后再打开就不自动落了。
         // didSetupLogin 是旧版本留下的记号：有它就说明以前打开过
@@ -147,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--scenario2"), i + 1 < args.count { runScenario(part: 2, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario3"), i + 1 < args.count { runScenario(part: 3, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario6"), i + 1 < args.count { runScenario(part: 6, dir: args[i + 1]) }
+        if let i = args.firstIndex(of: "--scenario13"), i + 1 < args.count { runScenario(part: 13, dir: args[i + 1]) }
         if args.contains("--film") { FX.force = true; runScenario(part: 5, dir: "/tmp/film") }
         if let i = args.firstIndex(of: "--scenario4"), i + 1 < args.count { runScenario(part: 4, dir: args[i + 1]) }
 

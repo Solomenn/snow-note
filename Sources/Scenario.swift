@@ -313,7 +313,24 @@ extension AppDelegate {
                     self.click(self.snowPoint); usleep(400_000); self.type("地"); usleep(600_000)
                     for _ in 0..<3 { self.key(6, flags: .maskCommand); usleep(200_000) }
                 }),
+                ("85 小便签写一段英文：应该是 3 行高（121），下面不空", {
+                    self.click(self.menuIcon); usleep(500_000)
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000)
+                    self.type("Remember to send the weekly report before dinner and attach the three charts from last week")
+                }),
+                ("86 接着写到 32 个汉字：应该是 6 行高，最后一行看得见", { self.type("一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二") }),
             ]
+        } else if part == 13 {
+            // 环境变量 WORD 是这次写的字，LIVE 是写完再开多少秒才退出
+            let env = ProcessInfo.processInfo.environment
+            steps = [("13 新建主便签写一段，过一会儿退出", {
+                if self.onMain({ NSApp.modalWindow != nil }) { self.shoot2(dir: dir, name: "13提示"); self.key(36); usleep(700_000) }
+                self.onMain { if !self.drop.isShown { self.toggleDrop() } }; usleep(900_000)
+                self.onMain { NSApp.activate(ignoringOtherApps: true); self.newSnowOnGlass() }; usleep(700_000)
+                self.type(env["WORD"] ?? "字"); usleep(900_000)
+                usleep(UInt32((Double(env["LIVE"] ?? "1") ?? 1) * 1_000_000))
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            })]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
             func slow(_ s: String) { for c in s { self.type(String(c)); usleep(230_000) } }

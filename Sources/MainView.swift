@@ -265,6 +265,7 @@ struct Reorder: ViewModifier {
 struct SmallTile: View {
     @Binding var note: Note
     @State private var hover = false
+    @State private var width: CGFloat = 220   // 字那一块现在多宽：跟着主页窗口的宽变
     @State private var snowDraft = ""
     @State private var pending: DispatchWorkItem?
     @FocusState private var focus: CardField?
@@ -273,8 +274,11 @@ struct SmallTile: View {
         VStack(alignment: .leading, spacing: 4) {
             Color.clear.frame(height: 24).contentShape(Rectangle()).modifier(GrabCursor())
             FreeText(text: $snowDraft, font: .system(size: 14), color: .white.opacity(0.92),
-                     lineHeight: 19, charsPerLine: 17, minLines: 1, maxLines: 10)
+                     lineHeight: 19, measure: .systemFont(ofSize: 14), width: width, minLines: 1, maxLines: 10)
                 .spot("smalltext.\(note.id)")
+                .background(GeometryReader { g in
+                    Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
+                })
                 .focused($focus, equals: .snow)
         }
         .padding(.horizontal, 10)

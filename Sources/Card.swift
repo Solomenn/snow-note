@@ -116,7 +116,7 @@ struct CardView: View {
 
             // 玻璃上的字
             FreeText(text: $skyText, font: .system(size: 14), color: .white.opacity(skyAlpha),
-                     lineHeight: 19, charsPerLine: max(1, Int((motion.width - 32) / 14)), minLines: 1, maxLines: skyMaxLines,
+                     lineHeight: 19, measure: .systemFont(ofSize: 14), width: motion.width - 22, minLines: 1, maxLines: skyMaxLines,
                      fx: .sky, gusts: motion.gusts)
                 .focused($focus, equals: .sky)
                 .opacity(1 - veil).offset(y: -5 * veil)
@@ -128,7 +128,7 @@ struct CardView: View {
 
             // 雪上的字
             FreeText(text: $snowText, font: Fonts.round(17, .medium), color: Palette.snowInk,
-                     lineHeight: 23, charsPerLine: max(1, Int((motion.width - 36) / 17)), minLines: 2, maxLines: 12,
+                     lineHeight: 23, measure: Fonts.nsRound(17, .medium), width: motion.width - 26, minLines: 2, maxLines: 12,
                      fill: motion.fixedHeight != nil, fx: .snow)
                 .focused($focus, equals: .snow)
                 .opacity(1 - veil).offset(y: 7 * veil)
@@ -233,14 +233,41 @@ struct CardView: View {
     }
 }
 
-// 一块自由文本：多行编辑框。高度按行数估算：
-// 每行 lineHeight 点高，一行大约 charsPerLine 个字会折行；最少 minLines 行，最多 maxLines 行，再多就在框里滚动。
+// 一段字在这么宽的文字框里会排成几行：真的排一遍再数，汉字、英文、长单词折行都算得对。
+enum Lines {
+    private static var known: [String: Int] = [:]   // 刚算过的，同样的字不用再排一遍
+
+    // width：文字框的宽。最多数到 limit 行，再多的不用排
+    static func count(_ text: String, _ font: NSFont, width: CGFloat, limit: Int) -> Int {
+        let key = "\(font.fontName) \(font.pointSize) \(width) \(limit) \(text)"
+        if let n = known[key] { return n }
+        let storage = NSTextStorage(string: text, attributes: [.font: font])
+        let manager = NSLayoutManager()
+        // 文字框里左右各空 5 点（系统默认）。少算 1 点：宁可多一行，不让最后一行被挡住
+        let box = NSTextContainer(size: NSSize(width: max(20, width - 1), height: CGFloat(limit + 1) * font.pointSize * 2))
+        box.lineFragmentPadding = 5
+        manager.addTextContainer(box)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: box)
+        var n = 0
+        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: box)) { _, _, _, _, _ in n += 1 }
+        if text.isEmpty || manager.extraLineFragmentTextContainer != nil { n += 1 }   // 最后是回车：下面还有一个空行
+        n = min(max(n, 1), limit)
+        if known.count > 60 { known = [:] }
+        known[key] = n
+        return n
+    }
+}
+
+// 一块自由文本：多行编辑框。高度跟着行数走：
+// 每行 lineHeight 点高；用 measure 这个字体、width 这么宽排出来有几行，就多高；最少 minLines 行，最多 maxLines 行，再多就在框里滚动。
 struct FreeText: View {
     @Binding var text: String
     let font: Font
     let color: Color
     let lineHeight: CGFloat
-    let charsPerLine: Int
+    let measure: NSFont
+    let width: CGFloat
     let minLines: Int
     let maxLines: Int
     var fill = false   // true：不按字数算高度，占满剩下的地方（便签的高度被拖过以后）
@@ -265,8 +292,6 @@ struct FreeText: View {
     }
 
     private var height: CGFloat {
-        let lines = text.components(separatedBy: "\n")
-            .reduce(0) { $0 + max(1, Int(ceil(Double($1.count) / Double(charsPerLine)))) }
-        return CGFloat(min(max(lines, minLines), maxLines)) * lineHeight + 4
+        CGFloat(max(Lines.count(text, measure, width: width, limit: maxLines), minLines)) * lineHeight + 4
     }
 }

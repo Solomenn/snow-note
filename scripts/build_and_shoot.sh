@@ -73,8 +73,34 @@ defaults delete com.solomenn.snownote 2>/dev/null || true
 mkdir -p shots/scenario_c
 ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario6 "$PWD/shots/scenario_c" &
 PID=$!
-for i in $(seq 1 230); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+for i in $(seq 1 250); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
+
+# 便签文件坏了、同时打开两份：便签不能丢。结果写进 shots/files.txt
+{
+  BIN="$PWD/build/SnowNote.app/Contents/MacOS/SnowNote"; D="$HOME/Library/Application Support/SnowNote"
+  clean() { pkill -x SnowNote; sleep 1; rm -rf "$D"; mkdir -p "$D"; defaults delete com.solomenn.snownote; defaults write com.solomenn.snownote openedBefore -bool true
+    python3 -c "
+import json,sys,uuid
+json.dump({'notes':[{'id':str(uuid.uuid4()).upper(),'seq':i,'text':'第%d张'%i} for i in range(30,0,-1)]},open(sys.argv[1],'w'))" "$D/notes.json"; }
+  count() { echo "== $1"; python3 -c "
+import json,sys
+n=json.load(open(sys.argv[1]))['notes']; print(len(n),'张',[x['text'] for x in n][:4])" "$D/notes.json"; ls "$D"; pgrep -x SnowNote | wc -l; }
+  wait_for() { for i in $(seq 1 25); do kill -0 $1 || return; sleep 1; done; kill $1; }
+  spoil() { python3 -c "
+import sys;p=sys.argv[1];s=open(p).read();open(p,'w').write(s[:-40])" "$D/notes.json"; }
+  mkdir -p shots/files
+  clean
+  WORD=好的时候写的 "$BIN" --scenario13 "$PWD/shots/files" & P=$!; wait_for $P; count "30 张，写 1 张：应该 31 张"
+  spoil; WORD=坏了以后写的 "$BIN" --scenario13 "$PWD/shots/files" & P=$!; wait_for $P; count "文件坏了，用备份（30 张）再写 1 张：应该 31 张"
+  clean; spoil; WORD=没有备份 "$BIN" --scenario13 "$PWD/shots/files" & P=$!; wait_for $P; count "文件坏了又没有备份：1 张，坏文件留着"
+  clean; rm -rf /tmp/copy; mkdir /tmp/copy; cp -R build/SnowNote.app /tmp/copy/
+  WORD=旧版写的 LIVE=60 "$BIN" --scenario13 "$PWD/shots/files" & A=$!; sleep 8
+  WORD=新版写的 LIVE=2 /tmp/copy/SnowNote.app/Contents/MacOS/SnowNote --scenario13 "$PWD/shots/files" & P=$!; sleep 4
+  echo "== 旧版开着时打开新版：只剩 1 份在跑"; pgrep -x SnowNote | wc -l; wait_for $P; count "两份各写 1 张：应该 32 张"
+  clean; open build/SnowNote.app; sleep 3; open /tmp/copy/SnowNote.app; sleep 4
+  echo "== 从访达先后打开两份：只剩 1 份，是后开的"; ps -axo pid,comm | grep "MacOS/SnowNote" | grep -v grep; pkill -x SnowNote; rm -rf /tmp/copy
+} > shots/files.txt 2> shots/files_err.txt
 
 # 量 CPU：雪一直飘，SnowNote 自己应该接近 0
 pkill -x SnowNote 2>/dev/null || true
