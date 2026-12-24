@@ -272,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             w.center()
             w.setFrameAutosaveName("SnowNoteMain")
+            w.animationBehavior = .documentWindow   // 打开时用系统的放大动画
             mainWindow = w
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -499,6 +500,14 @@ final class DropController {
         if motion.pinned { savePosition() } else if let o = dropOffset { UserDefaults.standard.set(Double(o), forKey: "glassOffset") }
     }
 
+    // 玻璃落下来停住时，雪面扬起一点细雪。雪面在哪：雪上那块字的文字框顶边往上 18 点
+    private func puff() {
+        guard isShown, let box = host.textViews.compactMap(\.enclosingScrollView).map({ $0.convert($0.bounds, to: nil) })
+            .min(by: { $0.midY < $1.midY }) else { return }
+        let p = panel.frame
+        SnowDust.puff(x0: p.minX + DropView.margin, x1: p.minX + DropView.margin + motion.width, y: p.minY + box.maxY + 16, above: panel.level)
+    }
+
     // 光标在不在玻璃里（玻璃上的字、雪上的字都算）
     var hasCaret: Bool { panel.isKeyWindow && panel.firstResponder is NSTextView }
 
@@ -534,6 +543,7 @@ final class DropController {
             if FX.on {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
                     withAnimation(.easeOut(duration: 0.12)) { self.motion.settle = 0.07 }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { self.puff() }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
                         withAnimation(.spring(response: 0.38, dampingFraction: 0.38)) { self.motion.settle = 0 }
                     }
@@ -556,6 +566,8 @@ final class DropController {
                 // 自己跟着鼠标挪玻璃（系统的 performDrag 不等松手就返回，没法知道最后往哪推了）
                 let wasPinned = self.motion.pinned
                 let start = self.panel.screenPoint(e), origin = self.panel.frame.origin
+                self.motion.lifted = true
+                defer { self.motion.lifted = false }
                 self.panel.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration,
                                        mode: .eventTracking) { ev, stop in
                     guard let ev else { return }

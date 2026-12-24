@@ -50,14 +50,23 @@ final class AlphaRow: NSView {
 }
 
 // 主页上每张便签现在在窗口里的位置（左上角为原点），由便签自己报上来；右键时按它判断点的是哪一张
-enum Spots { static var rects: [String: CGRect] = [:] }
+enum Spots {
+    static var rects: [String: CGRect] = [:]
+    static var owner: [String: UUID] = [:]   // 这个位置是哪个视图报的
+}
 extension View {
-    func spot(_ key: String) -> some View {
-        background(GeometryReader { g in
+    func spot(_ key: String) -> some View { modifier(SpotReader(key: key)) }
+}
+struct SpotReader: ViewModifier {
+    let key: String
+    @State private var me = UUID()
+    func body(content: Content) -> some View {
+        content.background(GeometryReader { g in
             Color.clear
-                .onAppear { Spots.rects[key] = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { _, r in Spots.rects[key] = r }
-                .onDisappear { Spots.rects[key] = nil }
+                .onAppear { Spots.rects[key] = g.frame(in: .global); Spots.owner[key] = me }
+                .onChange(of: g.frame(in: .global)) { _, r in if Spots.owner[key] == me { Spots.rects[key] = r } }
+                // 同一张便签从"最近删除"回到主页时，旧的那块要等动画放完才走：别把新的那块报的位置抹掉
+                .onDisappear { if Spots.owner[key] == me { Spots.rects[key] = nil; Spots.owner[key] = nil } }
         })
     }
 }
@@ -139,7 +148,7 @@ extension AppDelegate {
                 m.addItem(ActionItem("放回去", "arrow.uturn.backward", close { self.store.restore(n.id) }))
                 m.addItem(.separator())
                 m.addItem(ActionItem("彻底删掉", "trash") {
-                    if self.confirmErase() { withAnimation(.easeInOut(duration: 0.25)) { self.store.erase(n.id) } }
+                    if self.confirmErase() { self.dustTile(n.id); withAnimation(.easeInOut(duration: 0.25)) { self.store.erase(n.id) } }
                 })
             } else {
                 m.addItem(ActionItem("回到便签", "chevron.left", close { self.store.binOpen = false }))
@@ -152,7 +161,7 @@ extension AppDelegate {
             } else {
                 m.addItem(ActionItem("放到雪景玻璃上", "snowflake", on: store.currentID == n.id) { self.putOnGlass(n.id) })
             }
-            m.addItem(ActionItem("删除", "trash", close { self.store.delete(n.id) }))
+            m.addItem(ActionItem("删除", "trash", close { self.dustTile(n.id); self.store.delete(n.id) }))
         } else {
             m.addItem(ActionItem("新建主便签", "snowflake", close { self.store.newSnowNote() }))
             m.addItem(ActionItem("新建小便签", "macwindow") { self.store.newFloatingNote() })
@@ -182,7 +191,19 @@ extension AppDelegate {
     // 不切的话，小便签一关，键盘就回到别的应用，紧接着按的 ⌘Z 会撤销别的应用里的东西
     private func deleteHere(_ id: UUID) {
         NSApp.activate(ignoringOtherApps: true)
+        if id == store.currentID && drop.isShown {
+            let c = drop.cardInWindow.offsetBy(dx: drop.panel.frame.minX, dy: drop.panel.frame.minY)
+            SnowDust.fall(from: c, above: drop.panel.level)
+        }
         store.delete(id)
+    }
+
+    // 主页上的一张便签化成细雪。写了字的才出；空白的直接没了
+    private func dustTile(_ id: UUID) {
+        guard let w = mainWindow, let r = Spots.rects["tile.\(id)"],
+              !((store.notes + store.trash).first { $0.id == id }?.isBlank ?? true) else { return }
+        let onScreen = NSRect(x: w.frame.minX + r.minX, y: w.frame.maxY - r.maxY, width: r.width, height: r.height)
+        SnowDust.fall(from: onScreen.intersection(w.frame), above: w.level)   // 滚到窗口外面的那一截不出
     }
 
     // 彻底删掉找不回来，所以先问一次。选"彻底删掉"返回 true；选"取消"或按 Esc 返回 false

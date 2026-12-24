@@ -10,6 +10,7 @@ final class DropMotion: ObservableObject {
     @Published var cardHeight: CGFloat = 220
     @Published var editing = false
     @Published var focusTick = 0
+    @Published var lifted = false        // 正被按住拖着
     @Published var settle: CGFloat = 0   // 玻璃落下来停住时，雪面晃一下：0 = 平时，正数 = 雪面鼓起来一点
     let gusts = Gusts()
     var onSwap: (() -> Void)?   // 玻璃上的字换成了另一张便签的，或者被主页改了
@@ -39,6 +40,8 @@ struct DropView: View {
         ZStack(alignment: .top) {
             CardView(store: store, motion: motion,
                      glass: glass, time: time)
+                .scaleEffect(motion.lifted ? 1.02 : 1)
+                .animation(FX.on ? .spring(response: 0.28, dampingFraction: 0.65) : nil, value: motion.lifted)
                 .offset(y: -(1 - motion.pull) * (motion.cardHeight + 30) + motion.drag)
                 .gesture(dragGesture)
                 .padding(.top, 6)
@@ -85,6 +88,7 @@ struct CardView: View {
     @State private var skyText: String
     @State private var noteID: UUID?
     @State private var pending: DispatchWorkItem?
+    @State private var veil: CGFloat = 0   // 刚换了一张便签：1 是字还藏着，慢慢变到 0，字浮出来
     @State private var dirty = false   // 这块玻璃上打了还没存的字
     @AppStorage("skyAlpha") private var skyAlpha = 0.88       // 玻璃上的字有多实：1 是全白，越小越透明；主页上的便签也用它
     @FocusState private var focus: CardField?
@@ -115,6 +119,7 @@ struct CardView: View {
                      lineHeight: 19, charsPerLine: max(1, Int((motion.width - 32) / 14)), minLines: 1, maxLines: skyMaxLines,
                      fx: .sky, gusts: motion.gusts)
                 .focused($focus, equals: .sky)
+                .opacity(1 - veil).offset(y: -5 * veil)
                 .padding(.horizontal, 11)
                 .padding(.top, 10)
                 .padding(.bottom, 14)
@@ -126,6 +131,7 @@ struct CardView: View {
                      lineHeight: 23, charsPerLine: max(1, Int((motion.width - 36) / 17)), minLines: 2, maxLines: 12,
                      fill: motion.fixedHeight != nil, fx: .snow)
                 .focused($focus, equals: .snow)
+                .opacity(1 - veil).offset(y: 7 * veil)
                 .padding(.horizontal, 13)
                 .padding(.top, 18)
                 .padding(.bottom, 16)
@@ -139,7 +145,7 @@ struct CardView: View {
         .overlay(ResizeCursors())
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+        .shadow(color: .black.opacity(motion.lifted ? 0.5 : 0.35), radius: motion.lifted ? 14 : 12, y: motion.lifted ? 9 : 6)
         .onChange(of: store.current) { _, n in reload(n) }
         .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in commitNow() }
         .onChange(of: snowText) { _, t in if t != store.current?.text ?? "" { dirty = true; commitSoon() } }
@@ -161,6 +167,7 @@ struct CardView: View {
         }
         // 换了一张，或者这里没有还没存的字（光标停着但没在打）：把便签里的字拿过来
         if n?.id != noteID || focus == nil || !dirty {
+            let other = n?.id != noteID
             noteID = n?.id
             dirty = false
             let t = n?.text ?? "", k = n?.sky ?? ""
@@ -168,6 +175,20 @@ struct CardView: View {
             if t != snowText { snowText = t }
             if k != skyText { skyText = k }
             if swapped { motion.onSwap?() }
+            if other && swapped { surface() }
+        }
+    }
+
+    // 玻璃上换了一张便签：雪面鼓一下再晃平，字从下面浮出来
+    private func surface() {
+        guard FX.on, motion.pull > 0.5 else { return }
+        veil = 1
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.4)) { veil = 0 }
+            withAnimation(.easeOut(duration: 0.12)) { motion.settle = 0.05 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.4)) { motion.settle = 0 }
+            }
         }
     }
 

@@ -43,15 +43,18 @@ struct MainView: View {
             let smallNotes = store.shown(small: true)
             ScrollViewReader { proxy in
             ScrollView {
+                ZStack(alignment: .topLeading) {   // 来回换的时候两页叠在一起，不会一上一下
                 if store.binOpen {
                     LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
                         ForEach(store.trash) { n in
-                            BinTile(note: n)
+                            BinTile(note: n).transition(Motion.tile)
                         }
                     }
                     .padding(.horizontal, 32)
                     .padding(.top, 4)
                     .padding(.bottom, 36)
+                    .animation(Motion.spring, value: store.trash.map(\.id))
+                    .transition(Motion.page(46))
                 } else {
                 VStack(alignment: .leading, spacing: 18) {
                     sectionIcon("snowflake")
@@ -64,6 +67,7 @@ struct MainView: View {
                                 focused: { store.pendingFocus = nil }
                             )
                             .modifier(Reorder(id: note.id, store: store, dragging: $dragging))
+                            .transition(Motion.tile)
                         }
                     }
                     if !smallNotes.isEmpty {
@@ -73,6 +77,7 @@ struct MainView: View {
                             ForEach(smallNotes) { note in
                                 SmallTile(note: store.binding(note.id))
                                     .modifier(Reorder(id: note.id, store: store, dragging: $dragging))
+                                    .transition(Motion.tile)
                             }
                         }
                     }
@@ -80,7 +85,12 @@ struct MainView: View {
                 .padding(.horizontal, 32)
                 .padding(.top, 4)
                 .padding(.bottom, 36)
+                .animation(Motion.spring, value: snowNotes.map(\.id))
+                .animation(Motion.spring, value: smallNotes.map(\.id))
+                .transition(Motion.page(-46))
                 }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .scrollContentBackground(.hidden)
             // 拖到便签之外的空处松手：也算拖完
@@ -142,9 +152,9 @@ struct NoteTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .stroke(Color.white.opacity(isCurrent ? 0.35 : 0.1), lineWidth: isCurrent ? 1 : 0.5))
-        .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+        .shadow(color: .black.opacity(hover ? 0.4 : 0.28), radius: hover ? 12 : 8, y: hover ? 7 : 4)
         .spot("tile.\(note.id)")
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
         .onAppear {
             snowDraft = note.text
             skyDraft = note.sky
@@ -279,9 +289,9 @@ struct SmallTile: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .stroke(LinearGradient(colors: [.white.opacity(note.floating ? 0.5 : 0.3), .white.opacity(0.06)],
                                    startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
-        .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+        .shadow(color: .black.opacity(hover ? 0.36 : 0.25), radius: hover ? 12 : 8, y: hover ? 7 : 4)
         .spot("tile.\(note.id)")
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
         .onAppear { snowDraft = note.text }
         .onReceive(NotificationCenter.default.publisher(for: .snowFlush)) { _ in
             if let p = pending { p.perform(); p.cancel(); pending = nil }
@@ -328,7 +338,7 @@ struct BinTile: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.14), lineWidth: 0.8))
         .spot("tile.\(note.id)")
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .onHover { h in withAnimation(.easeOut(duration: 0.18)) { hover = h } }
     }
 
     private func words(_ s: String, _ font: Font, _ color: Color) -> some View {

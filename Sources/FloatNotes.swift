@@ -45,6 +45,7 @@ final class FloatNotesManager {
                 return nil
             }
             if p.y >= win.panel.frame.height - 10 - FloatNoteView.handle {
+                win.lift()
                 win.panel.performDrag(with: e)
                 return nil
             }
@@ -57,7 +58,8 @@ final class FloatNotesManager {
     private func sync() {
         let want = Set(store.notes.filter(\.floating).map(\.id))
         for (id, w) in windows where !want.contains(id) {
-            w.close()
+            // 还在"最近删除"里 → 是刚删掉的，化成细雪；不在 → 只是收回
+            w.close(deleted: store.trash.contains { $0.id == id })
             windows[id] = nil
         }
         for id in want.sorted(by: { $0.uuidString < $1.uuidString }) where windows[id] == nil {
@@ -71,6 +73,7 @@ final class FloatNotesManager {
 final class FloatSize: ObservableObject {
     @Published var w: CGFloat
     @Published var h: CGFloat?
+    @Published var lifted = false   // 正被按住拖着
     init(_ n: Note?) {
         w = n?.fw.map { CGFloat($0) } ?? FloatNoteView.width
         h = n?.fh.map { CGFloat($0) }
@@ -120,6 +123,7 @@ final class FloatNoteWindow {
             let start = NSRect(x: f.midX - size.width / 2, y: f.midY + 120 - size.height, width: size.width, height: size.height)
             place(Self.freeSpot(from: start, in: f, others: others))
         }
+        panel.popIn()
         panel.orderFrontRegardless()
         // 刚用 + 开出来的：切到前台、接管键盘（等雪景玻璃收完，0.35 秒后再接一次，免得被它抢回去）
         if store.pendingFocus == id {
@@ -176,6 +180,15 @@ final class FloatNoteWindow {
         return start.offsetBy(dx: k, dy: -k)
     }
 
+    // 按住拖动时微微浮起来，松开鼠标落回去
+    func lift() {
+        dims.lifted = true
+        let t = Timer(timeInterval: 0.03, repeats: true) { [weak self] t in
+            if NSEvent.pressedMouseButtons & 1 == 0 { t.invalidate(); self?.dims.lifted = false }
+        }
+        RunLoop.main.add(t, forMode: .common)
+    }
+
     // 原来的位置已经不在任何屏幕上（例如拔掉了外接屏）：挪回现在的屏幕。挪完由上面那段"拖到新位置后"记下来
     func keepOnScreen() {
         if let f = panel.frame.movedOnScreen() { panel.setFrame(f, display: true) }
@@ -220,9 +233,10 @@ final class FloatNoteWindow {
         }
     }
 
-    func close() {
+    func close(deleted: Bool) {
         NotificationCenter.default.removeObserver(self)
-        panel.orderOut(nil)
+        if deleted { SnowDust.fall(from: Self.card(panel.frame), above: panel.level) }
+        panel.popOut(deleted: deleted)
     }
 }
 
@@ -272,8 +286,10 @@ struct FloatNoteView: View {
             .stroke(LinearGradient(colors: [.white.opacity(0.3), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.8))
         .overlay(ResizeCursors())
+        .scaleEffect(dims.lifted ? 1.02 : 1)
         .padding(10)   // 给阴影留地方
-        .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+        .shadow(color: .black.opacity(dims.lifted ? 0.45 : 0.3), radius: dims.lifted ? 9 : 8, y: dims.lifted ? 5 : 3)
+        .animation(FX.on ? .spring(response: 0.28, dampingFraction: 0.65) : nil, value: dims.lifted)
         .onAppear {
             // 刚用 + 开出来的这张：光标直接放进下面那块字里
             if store.pendingFocus == id {

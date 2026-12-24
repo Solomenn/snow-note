@@ -83,6 +83,7 @@ struct GrainOverlay: View {
 struct SnowLedgeShape: Shape {
     var seed: Double = 1
     var bump: CGFloat = 5
+    var animatableData: Double { get { seed } set { seed = newValue } }   // 换便签时，雪面的起伏慢慢变成新的样子
     func path(in r: CGRect) -> Path {
         var p = Path()
         let n = 6
@@ -127,6 +128,7 @@ struct SnowLedge: View {
             shape.stroke(Color(hex: 0xEDECE8).opacity(0.6), lineWidth: 1.2)
                 .blur(radius: 1.2)
         )
+        .animation(FX.on ? .easeInOut(duration: 0.45) : nil, value: seed)
     }
 }
 
