@@ -1,14 +1,13 @@
 import SwiftUI
 
 // 弹出状态：pull 是落下来多少（0 = 全藏在菜单栏后面，1 = 全落下来），
-// drag 是手往下拽 / 往上推的距离，cardHeight 是这块玻璃的高度，visible 为 false 时雪停下不动。
+// drag 是手往下拽 / 往上推的距离，cardHeight 是这块玻璃的高度。
 // editing：光标正在雪里。focusTick：要把光标放进雪里，每要一次加 1（⌥空格打开时）。
 // pinned：钉在桌面上——不收回、浮在所有窗口上面、按住最上面那一条可以拖到任意位置。
 final class DropMotion: ObservableObject {
     @Published var pull: CGFloat = 0
     @Published var drag: CGFloat = 0
     @Published var cardHeight: CGFloat = 220
-    @Published var visible = false
     @Published var editing = false
     @Published var focusTick = 0
     @Published var settle: CGFloat = 0   // 玻璃落下来停住时，雪面晃一下：0 = 平时，正数 = 雪面鼓起来一点
@@ -37,7 +36,7 @@ struct DropView: View {
     var body: some View {
         ZStack(alignment: .top) {
             CardView(store: store, motion: motion,
-                     glass: glass, time: time, paused: !motion.visible)
+                     glass: glass, time: time)
                 .offset(y: -(1 - motion.pull) * (motion.cardHeight + 30) + motion.drag)
                 .gesture(dragGesture)
                 .padding(.top, 6)
@@ -79,7 +78,6 @@ struct CardView: View {
     @ObservedObject var motion: DropMotion
     var glass = true
     var time: Double? = nil
-    var paused = false
 
     @State private var snowText: String
     @State private var skyText: String
@@ -94,12 +92,11 @@ struct CardView: View {
     static let minHeight: CGFloat = 150    // 最矮：玻璃一行字、雪上一行字
 
     init(store: Store, motion: DropMotion,
-         glass: Bool = true, time: Double? = nil, paused: Bool = false) {
+         glass: Bool = true, time: Double? = nil) {
         self.store = store
         self.motion = motion
         self.glass = glass
         self.time = time
-        self.paused = paused
         _snowText = State(initialValue: store.current?.text ?? "")
         _skyText = State(initialValue: store.current?.sky ?? "")
         _noteID = State(initialValue: store.current?.id)
@@ -197,7 +194,7 @@ struct CardView: View {
         ZStack {
             if glass { VisualEffect() }
             Palette.deep.opacity(glass ? 0.55 : 0.72)
-            SnowField(count: 36, time: time, paused: paused, gusts: motion.gusts)
+            SnowField(count: 36, time: time, gusts: motion.gusts)
             GrainOverlay(opacity: 0.035)
         }
     }

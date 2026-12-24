@@ -31,7 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var mainWindow: NSWindow?
     var hotKey: HotKey?
     var floats: FloatNotesManager?
-    let mainVisible = WindowVisibility()
     var sub: AnyCancellable?
 
     // 退出前：让每个正在打字的地方把字写回便签，再马上存盘，刚打的字不会丢
@@ -191,13 +190,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.backgroundColor = .clear
             w.isOpaque = false
             w.appearance = NSAppearance(named: .darkAqua)
-            w.contentView = FirstClickHostingView(rootView: MainView(store: store, visibility: mainVisible)
+            w.contentView = FirstClickHostingView(rootView: MainView(store: store)
                 .environment(\.colorScheme, .dark))
-            // 窗口被别的窗口完全挡住、缩进程序坞或关掉时，macOS 会把 occlusionState 里的 .visible 去掉，雪就停下
-            NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                                                   object: w, queue: .main) { [weak self, weak w] _ in
-                self?.mainVisible.visible = w?.occlusionState.contains(.visible) ?? false
-            }
             // 和雪景玻璃一样：离开主页时拿掉光标，回来点哪张就写哪张
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: w, queue: .main) { [weak w] _ in
                 w?.makeFirstResponder(nil)
@@ -370,7 +364,6 @@ final class DropController {
         anchor = rect
         motion.pull = 0
         motion.drag = 0
-        motion.visible = true
         relayout()
         NSApp.activate(ignoringOtherApps: true)   // 切到前台：鼠标悬停、键盘都只认这块玻璃
         panel.orderFrontRegardless()
@@ -471,7 +464,6 @@ final class DropController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             if !self.isShown {
                 self.panel.orderOut(nil)
-                self.motion.visible = false
             }
         }
     }

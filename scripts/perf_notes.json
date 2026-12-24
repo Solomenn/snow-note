@@ -1,0 +1,42 @@
+{
+ "notes": [
+  {
+   "id": "AE8F6CBA-962C-4C3B-8F64-9E92253187B1",
+   "seq": 1,
+   "text": "继续写代码",
+   "sky": "把背诵的东西过一遍",
+   "color": 0,
+   "done": false,
+   "created": 700000000.0,
+   "small": false,
+   "floating": false
+  },
+  {
+   "id": "4C1E2A8D-2242-4A2C-9850-9CFBF7F5D1B0",
+   "seq": 2,
+   "text": "买牛奶",
+   "sky": "",
+   "color": 0,
+   "done": false,
+   "created": 700000000.0,
+   "small": true,
+   "floating": true,
+   "fx": 600,
+   "fy": 500
+  },
+  {
+   "id": "82C6AD3C-0BBB-497C-810B-935F616A6205",
+   "seq": 3,
+   "text": "组会",
+   "sky": "",
+   "color": 0,
+   "done": false,
+   "created": 700000000.0,
+   "small": true,
+   "floating": true,
+   "fx": 600,
+   "fy": 350
+  }
+ ],
+ "currentID": "AE8F6CBA-962C-4C3B-8F64-9E92253187B1"
+}

@@ -59,18 +59,17 @@ PID=$!
 for i in $(seq 1 45); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario_b/notes.json 2>/dev/null || true
-# 录屏：写字时的动画
-rm -rf "$HOME/Library/Application Support/SnowNote"
-defaults delete com.solomenn.snownote 2>/dev/null || true
-screencapture -v -V 45 shots/film.mov &
-REC=$!
-sleep 2
-./build/SnowNote.app/Contents/MacOS/SnowNote --film &
-PID=$!
-for i in $(seq 1 42); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-wait $REC || true
-ls -l shots/film.mov || true
-cp /tmp/film/fx.txt shots/ || true
+# 量 CPU：放着不动时应该接近 0
+pkill -x SnowNote 2>/dev/null || true
+sleep 3
+{
+  scripts/perf.sh "" "没开应用"
+  scripts/perf.sh build/SnowNote.app 新版
+  # 对照（只在 preview）
+  git worktree add -f /tmp/old d1fc4d2 >/dev/null 2>&1 && cp build.sh /tmp/old/ && (cd /tmp/old && git checkout -q -- build.sh && ./build.sh >/dev/null 2>&1)
+  scripts/perf.sh /tmp/old/build/SnowNote.app 旧版
+  git worktree remove --force /tmp/old
+} > shots/perf.txt 2>&1 || true
+cat shots/perf.txt
 
 exit 0

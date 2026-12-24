@@ -14,32 +14,10 @@ enum FX {
     static func note(_ s: @autoclosure () -> String) { if force { log.append(s()) } }
 }
 
-// 玻璃上每写一次字，记下位置和时刻；SnowField 画雪片时，把离这里近的雪片往外推一下
+// 玻璃上每写一次字，把位置（窗口左上角为原点）告诉雪，雪把近处的雪片往外推一下（SnowFlakes.swift）
 final class Gusts {
-    struct Gust { let p: CGPoint; let t: Double }
-    private(set) var list: [Gust] = []
-    static func now() -> Double { Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000) }
-    func blow(at p: CGPoint) {
-        let t = Self.now()
-        list = Array((list.filter { t - $0.t < 1.6 } + [Gust(p: p, t: t)]).suffix(5))
-    }
-
-    // (x, y) 处的雪片在 t 时刻被推开多少
-    func push(x: Double, y: Double, t: Double) -> (Double, Double) {
-        var ox = 0.0, oy = 0.0
-        for g in list {
-            let a = t - g.t
-            guard a > 0, a < 1.6 else { continue }
-            let dx = x - Double(g.p.x), dy = y - Double(g.p.y)
-            let d = max(1, (dx * dx + dy * dy).squareRoot())
-            let near = exp(-d * d / (2 * 42 * 42))
-            // 先在 0.14 秒里推开，再慢慢飘回来
-            let e = a < 0.14 ? sin(a / 0.14 * .pi / 2) : exp(-(a - 0.14) * 3)
-            ox += dx / d * 20 * near * e
-            oy += dy / d * 14 * near * e
-        }
-        return (ox, oy)
-    }
+    var onBlow: ((CGPoint) -> Void)?
+    func blow(at p: CGPoint) { onBlow?(p) }
 }
 
 struct TypeFX: NSViewRepresentable {
