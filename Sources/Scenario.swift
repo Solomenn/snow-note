@@ -314,6 +314,39 @@ extension AppDelegate {
                     for _ in 0..<3 { self.key(6, flags: .maskCommand); usleep(200_000) }
                 }),
             ]
+        } else if part == 13 {
+            let env = ProcessInfo.processInfo.environment
+            steps = [("13 新建主便签写一段，过一会儿退出", {
+                self.onMain { if !self.drop.isShown { self.toggleDrop() } }; usleep(900_000)
+                self.onMain { NSApp.activate(ignoringOtherApps: true); self.newSnowOnGlass() }; usleep(700_000)
+                self.type(env["WORD"] ?? "字"); usleep(900_000)
+                self.shoot2(dir: dir, name: "13" + (env["WORD"] ?? ""))
+                usleep(UInt32((Double(env["LIVE"] ?? "1") ?? 1) * 1_000_000))
+                DispatchQueue.main.async { NSApp.terminate(nil) }
+            })]
+        } else if part == 12 {
+            let en = "Remember to send the weekly report before dinner and attach the three charts from last week"
+            steps = [
+                ("20 小便签写一段英文", {
+                    self.key(53); usleep(600_000); DispatchQueue.main.sync { self.newSmallNote() }; usleep(1_200_000); self.type(en); usleep(600_000)
+                    if let w = self.smallWindow(text: "Remember") {
+                        self.onMain { let l = w.panel.contentView!.textViews[0]; l.layoutManager?.ensureLayout(for: l.textContainer!)
+                            try? "英文小便签 框高=\(l.enclosingScrollView!.frame.height) 字高=\(l.layoutManager?.usedRect(for: l.textContainer!).height ?? 0)\n".write(toFile: dir + "/en.txt", atomically: true, encoding: .utf8) }
+                    }
+                }),
+                ("21 雪景玻璃写同一段英文", { self.click(self.menuIcon); usleep(900_000); self.pick(self.snowPoint, "新建主便签"); usleep(800_000); self.type(en) }),
+                ("22 打开有 30 张便签的主页", { self.click(self.menuIcon); usleep(400_000); DispatchQueue.main.sync { self.showMain() } }),
+                ("23 滚到下面，主页右键新建主便签，打字「看得见」", {
+                    self.move(self.onMain { NSPoint(x: self.mainWindow!.frame.maxX - 14, y: self.mainWindow!.frame.midY) }); usleep(200_000)
+                    for _ in 0..<12 { self.wheel(-120); usleep(40_000) }; usleep(600_000); self.shoot2(dir: dir, name: "23a")
+                    self.pick(self.mainBlank, "新建主便签"); usleep(900_000); self.type("看得见")
+                }),
+                ("24 主页窗口缩到最小", { self.onMain { let w = self.mainWindow!; w.setFrame(NSRect(x: 100, y: 150, width: 560, height: 420), display: true) } }),
+                ("25 把一大段字粘进小便签", {
+                    self.onMain { NSPasteboard.general.clearContents(); NSPasteboard.general.setString((1...40).map { "第\($0)条 要做的事情写在这里" }.joined(separator: "\n"), forType: .string); self.mainWindow?.orderOut(nil) }
+                    self.onMain { self.newSmallNote() }; usleep(1_200_000); self.key(9, flags: .maskCommand)
+                }),
+            ]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
             func slow(_ s: String) { for c in s { self.type(String(c)); usleep(230_000) } }
@@ -402,7 +435,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 || part == 12 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样

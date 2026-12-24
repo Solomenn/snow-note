@@ -1,88 +1,42 @@
 #!/bin/bash
-# 编译 + 截图 + 启动测试，一步做完。成功时返回 0；任何一步失败返回非 0。
-# 产物：build/SnowNote.zip（应用）、shots/（截图）
+# preview 分支专用：只跑这一轮检查
 set -uo pipefail
 cd "$(dirname "$0")/.."
-rm -rf shots
+rm -rf shots; mkdir -p shots/a
 ./build.sh || exit 1
-./build/SnowNote.app/Contents/MacOS/SnowNote --snapshot shots || exit 2
-
-# 测试机如果开着"减少透明度"，磨砂和玻璃都会变成实心色块：打印出来，并尝试关掉
-echo "reduceTransparency(before)=$(defaults read com.apple.universalaccess reduceTransparency 2>&1)"
-defaults write com.apple.universalaccess reduceTransparency -bool false 2>&1 || true
-echo "reduceTransparency(after)=$(defaults read com.apple.universalaccess reduceTransparency 2>&1)"
-# 测试机：点桌面空白处不要把所有窗口推到屏幕边上（系统的“点按墙纸显示桌面”）
 defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false 2>&1 || true
 killall WindowManager 2>/dev/null || true
+OUT="$PWD/shots/a"; APP="$PWD/build/SnowNote.app"; BIN="$APP/Contents/MacOS/SnowNote"
+D="$HOME/Library/Application Support/SnowNote"
+clean() { pkill -x SnowNote 2>/dev/null; sleep 1; rm -rf "$D"; mkdir -p "$D"; defaults delete com.solomenn.snownote 2>/dev/null; defaults write com.solomenn.snownote openedBefore -bool true; }
+wait_for() { for i in $(seq 1 "$1"); do kill -0 $PID 2>/dev/null || return; sleep 1; done; kill $PID 2>/dev/null; }
+notes() { python3 -c "
+import json,sys
+n=json.load(open(sys.argv[1]))['notes']; print(len(n),'张:',[x['text'][:14] for x in n][:6])" "$D/notes.json" 2>&1 | tail -1; }
+make30() { python3 -c "
+import json,sys,uuid
+json.dump({'notes':[{'id':str(uuid.uuid4()).upper(),'seq':i,'text':'第%d张便签'%i} for i in range(30,0,-1)]},open(sys.argv[1],'w'))" "$D/notes.json"; }
 
-# 把测试机的桌面换成同色调的假雪松背景，再启动应用、连拍三张真截屏：
-# 第 1 秒玻璃落下（后面是桌面），第 6 秒才打开主页
-osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$PWD/shots/stripes.png\"" || true
-sleep 1
-./build/SnowNote.app/Contents/MacOS/SnowNote --demo &
-PID=$!
-sleep 4
-screencapture -x shots/live_0.png || true
-sleep 0.4; screencapture -x shots/live_1.png || true
-sleep 4; screencapture -x shots/live_2.png || true
-kill -0 $PID || exit 3
-kill $PID
-sleep 1
+clean; make30
+"$BIN" --scenario12 "$OUT" & PID=$!; wait_for 60
 
-# 模拟用户：在干净的状态下（没有便签、没有设置）第一次打开，按顺序用一遍；退出后重新打开再看
-rm -rf "$HOME/Library/Application Support/SnowNote"
-defaults delete com.solomenn.snownote 2>/dev/null || true
-mkdir -p shots/scenario
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario "$PWD/shots/scenario" &
-PID=$!
-for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-sleep 1
-# 假装上次的便签在外接屏上、外接屏已经拔掉：把雪景玻璃和第一张小便签记下的位置改到屏幕外面，重新打开应该回到屏幕里
-defaults write com.solomenn.snownote pinnedX -float 5000
-NOTES="$HOME/Library/Application Support/SnowNote/notes.json"
-for i in 0 1 2 3; do
-  if [ "$(plutil -extract notes.$i.floating raw "$NOTES" 2>/dev/null)" = true ]; then plutil -replace notes.$i.fx -float 5000 "$NOTES"; break; fi
-done
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario2 "$PWD/shots/scenario" &
-PID=$!
-for i in $(seq 1 45); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario/notes.json 2>/dev/null || true
+# 便签文件坏了一处，再打开应用写一张
+clean; make30; { echo "== 文件坏之前"; notes; } >> "$OUT/file.txt"
+python3 -c "
+import sys;p=sys.argv[1];s=open(p).read();open(p,'w').write(s[:-40])" "$D/notes.json"
+WORD=坏了以后写的 "$BIN" --scenario13 "$OUT" & PID=$!; wait_for 30
+{ echo "== 文件末尾少了 40 个字符，打开应用写一张、退出以后"; notes; ls -la "$D"; } >> "$OUT/file.txt"
 
-# 第二条轨迹：同样从空白开始
-pkill -x SnowNote 2>/dev/null || true
-rm -rf "$HOME/Library/Application Support/SnowNote"
-defaults delete com.solomenn.snownote 2>/dev/null || true
-mkdir -p shots/scenario_b
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario3 "$PWD/shots/scenario_b" &
-PID=$!
-for i in $(seq 1 200); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-sleep 1
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario4 "$PWD/shots/scenario_b" &
-PID=$!
-for i in $(seq 1 130); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario_b/notes.json 2>/dev/null || true
-
-# 第三条轨迹：同样从空白开始
-pkill -x SnowNote 2>/dev/null || true
-rm -rf "$HOME/Library/Application Support/SnowNote"
-defaults delete com.solomenn.snownote 2>/dev/null || true
-mkdir -p shots/scenario_c
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario6 "$PWD/shots/scenario_c" &
-PID=$!
-for i in $(seq 1 230); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-
-# 量 CPU：雪一直飘，SnowNote 自己应该接近 0
-pkill -x SnowNote 2>/dev/null || true
-sleep 3
-{
-  scripts/perf.sh "" "没开应用"
-  scripts/perf.sh build/SnowNote.app 新版
-} > shots/perf.txt 2>&1 || true
-cat shots/perf.txt
-
+# 旧版还开着，又从别的文件夹打开一份新的
+clean; make30; rm -rf /tmp/copy; mkdir /tmp/copy; cp -R "$APP" /tmp/copy/SnowNote.app
+open "$APP"; sleep 3; open /tmp/copy/SnowNote.app; sleep 4
+{ echo "== 开着一份，又打开另一个文件夹里的一份"; pgrep -xl SnowNote; ps -axo pid,comm | grep "MacOS/SnowNote" | grep -v grep; } >> "$OUT/two.txt"
+screencapture -x "$OUT/two.png"
+clean; make30
+WORD=旧版写的 LIVE=16 "$BIN" --scenario13 "$OUT" & A=$!; sleep 9
+WORD=新版写的 LIVE=1 /tmp/copy/SnowNote.app/Contents/MacOS/SnowNote --scenario13 "$OUT" & PID=$!; wait_for 25
+{ echo "== 两份都开着，旧版先写一张、新版后写一张，新版先退出"; notes; } >> "$OUT/two.txt"
+PID=$A; wait_for 25
+{ echo "== 旧版也退出以后"; notes; } >> "$OUT/two.txt"
+clean
 exit 0
