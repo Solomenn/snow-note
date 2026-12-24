@@ -38,7 +38,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 退出前：让每个正在打字的地方把字写回便签，再马上存盘，刚打的字不会丢
     func applicationWillTerminate(_ n: Notification) {
         NotificationCenter.default.post(name: .snowFlush, object: nil)
+        saveTyping()
         store.saveNow()
+    }
+
+    // 光标正在哪个文字框里，就把那个框里现在的字直接写回它的便签。
+    // 刚打完字就退出时，界面可能还没来得及把最后几个字交给便签，所以不等界面，自己去框里取
+    private func saveTyping() {
+        guard let w = NSApp.keyWindow, let tv = w.firstResponder as? NSTextView else { return }
+        var s = tv.string
+        // 还没选定的拼音不算字，去掉
+        if tv.hasMarkedText(), let r = Range(tv.markedRange(), in: s) { s.removeSubrange(r) }
+        let box: NSView = tv.enclosingScrollView ?? tv
+        let mid = NSPoint(x: box.convert(box.bounds, to: nil).midX, y: box.convert(box.bounds, to: nil).midY)
+
+        if let f = floats?.windows.values.first(where: { $0.panel === w }) {          // 小便签
+            store.write(f.id, text: s)
+        } else if w === drop.panel {                                                  // 雪景玻璃：下面那块是雪，上面那块是玻璃
+            let lowest = w.contentView?.textViews.map { v in (v.enclosingScrollView ?? v).convert((v.enclosingScrollView ?? v).bounds, to: nil).midY }.min() ?? 0
+            if mid.y <= lowest + 1 { store.setCurrent(snow: s) } else { store.setCurrent(sky: s) }
+        } else if w === mainWindow {                                                  // 主页：看这块字在哪张便签里
+            let p = CGPoint(x: mid.x, y: w.frame.height - mid.y)
+            guard let spot = Spots.rects.first(where: { $0.key.hasPrefix("tile.") && $0.value.contains(p) }),
+                  let n = store.notes.first(where: { $0.id.uuidString == spot.key.dropFirst(5) }) else { return }
+            // 主便签上半截是玻璃上的字，下半截是雪上的字
+            if n.small || p.y > spot.value.minY + 100 { store.write(n.id, text: s) } else { store.write(n.id, sky: s) }
+        }
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -65,6 +90,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if e.keyCode != 53 { self.store.undoDeletes = [] }
             return e
+        }
+
+        // 主页正在看"最近删除"时按 Esc：回到便签
+        binMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self, e.keyCode == 53, NSApp.modalWindow == nil, self.store.binOpen, e.window === self.mainWindow else { return e }
+            withAnimation(.easeInOut(duration: 0.25)) { self.store.binOpen = false }
+            return nil
         }
 
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -131,6 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var firstClickMonitor: Any?
     private var undoMonitor: Any?
+    private var binMonitor: Any?
     var rightClickMonitor: Any?
 
     // 雪景玻璃右键"新建小便签"：开一张空白的在最前面，光标放进去；没固定的雪景玻璃先收回去
@@ -435,14 +468,23 @@ final class DropController {
         NSRect(x: DropView.margin, y: DropView.margin * 2, width: motion.width, height: panel.frame.height - 6 - DropView.margin * 2)
     }
 
-    // 拖边：拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
+    // 按在边上：
+    // 拖 → 拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
+    // 双击最下面的边 → 高度不再固定，重新跟着字数变
+    // 只点一下 → 大小不变，光标放到最近的字那里
     private func resize(_ edge: ResizeEdge, _ down: NSEvent) {
+        if edge.bottom && down.clickCount == 2 {
+            motion.fixedHeight = nil
+            motion.saveSize()
+            relayout()
+            return
+        }
         let w0 = motion.width, h0 = motion.cardHeight, f0 = panel.frame
         let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? f0
         // 没钉住时不让它拖出屏幕（留 4 点）
         let maxW = motion.pinned ? 900 : w0 + (edge.left ? f0.minX - screen.minX - 4 : screen.maxX - 4 - f0.maxX)
         let maxH = max(CardView.minHeight, f0.maxY - screen.minY - 6)
-        panel.trackResize(from: down) { dx, dy in
+        let dragged = panel.trackResize(from: down) { dx, dy in
             if edge.left || edge.right {
                 let w = min(max(w0 + (edge.left ? -dx : dx), CardView.minWidth), max(maxW, CardView.minWidth))
                 self.motion.width = w.rounded()
@@ -452,6 +494,7 @@ final class DropController {
             if edge.bottom { self.motion.fixedHeight = min(max(h0 - dy, CardView.minHeight), maxH).rounded() }
             self.relayout()
         }
+        guard dragged else { panel.putCaret(at: down); return }
         motion.saveSize()
         if motion.pinned { savePosition() } else if let o = dropOffset { UserDefaults.standard.set(Double(o), forKey: "glassOffset") }
     }

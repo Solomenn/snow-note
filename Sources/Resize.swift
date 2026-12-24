@@ -42,9 +42,11 @@ extension NSWindow {
     // 不能用 NSEvent.mouseLocation：那是"现在"的位置，电脑忙的时候鼠标已经走远了，前面那一段就丢了
     func screenPoint(_ e: NSEvent) -> NSPoint { convertPoint(toScreen: e.locationInWindow) }
 
-    // 从按下鼠标开始跟到松开：每次移动把"从按下的地方算起，往右、往上走了多远"交给 move；最多每秒 60 次，松手时一定再给一次
-    func trackResize(from down: NSEvent, _ move: (CGFloat, CGFloat) -> Void) {
+    // 从按下鼠标开始跟到松开：每次移动把"从按下的地方算起，往右、往上走了多远"交给 move；最多每秒 60 次，松手时一定再给一次。
+    // 走了不到 3 点就松手：只是点了一下，不是拖，一次都不调用 move，返回 false；拖了就返回 true
+    func trackResize(from down: NSEvent, _ move: (CGFloat, CGFloat) -> Void) -> Bool {
         let start = screenPoint(down)
+        var dragged = false
         var last = 0.0
         trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration, mode: .eventTracking) { ev, stop in
             guard let ev else { return }
@@ -53,10 +55,22 @@ extension NSWindow {
             if up || now - last > 1.0 / 60 {
                 last = now
                 let p = NSEvent.mouseLocation
-                move(p.x - start.x, p.y - start.y)
+                if abs(p.x - start.x) >= 3 || abs(p.y - start.y) >= 3 { dragged = true }
+                if dragged { move(p.x - start.x, p.y - start.y) }
             }
             if up { stop.pointee = true }
         }
+        return dragged
+    }
+
+    // 只在便签的边上点了一下：光标放到离鼠标最近的那块字里、离鼠标最近的位置
+    func putCaret(at e: NSEvent) {
+        func far(_ tv: NSTextView) -> CGFloat {
+            let v: NSView = tv.enclosingScrollView ?? tv, r = v.convert(v.bounds, to: nil)
+            return max(r.minY - e.locationInWindow.y, e.locationInWindow.y - r.maxY, 0)
+        }
+        guard let tv = contentView?.textViews.min(by: { far($0) < far($1) }), makeFirstResponder(tv) else { return }
+        tv.setSelectedRange(NSRange(location: tv.characterIndexForInsertion(at: tv.convert(e.locationInWindow, from: nil)), length: 0))
     }
 }
 

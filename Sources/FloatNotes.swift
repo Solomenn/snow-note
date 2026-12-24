@@ -181,12 +181,21 @@ final class FloatNoteWindow {
         if let f = panel.frame.movedOnScreen() { panel.setFrame(f, display: true) }
     }
 
-    // 拖边：拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
+    // 按在边上：
+    // 拖 → 拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住
+    // 双击最下面的边 → 高度不再固定，重新跟着字数变
+    // 只点一下 → 大小不变，光标放到最近的字那里
     func resize(_ edge: ResizeEdge, _ down: NSEvent) {
+        if edge.bottom && down.clickCount == 2 {
+            dims.h = nil
+            relayout()
+            store.setFloatFrame(id, w: Double(dims.w), h: nil, x: Double(panel.frame.minX), y: Double(panel.frame.maxY))
+            return
+        }
         resizing = true
         let f0 = panel.frame
         let w0 = dims.w, h0 = f0.height - 20
-        panel.trackResize(from: down) { dx, dy in
+        let dragged = panel.trackResize(from: down) { dx, dy in
             if edge.left || edge.right {
                 self.dims.w = min(max(w0 + (edge.left ? -dx : dx), FloatNoteView.minWidth), 900).rounded()
             }
@@ -196,6 +205,7 @@ final class FloatNoteWindow {
             self.panel.setFrame(NSRect(x: edge.left ? f0.maxX - w : f0.minX, y: f0.maxY - h, width: w, height: h), display: true)
         }
         resizing = false
+        guard dragged else { panel.putCaret(at: down); return }
         store.setFloatFrame(id, w: Double(dims.w), h: dims.h.map { Double($0) },
                             x: Double(panel.frame.minX), y: Double(panel.frame.maxY))
     }

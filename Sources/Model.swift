@@ -291,6 +291,13 @@ final class Store: ObservableObject {
         if n != notes[i] { notes[i] = n }
     }
 
+    // 直接改一张便签的字；传 nil 的那块不动
+    func write(_ id: UUID, text: String? = nil, sky: String? = nil) {
+        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        if let text, notes[i].text != text { notes[i].text = text }
+        if let sky, notes[i].sky != sky { notes[i].sky = sky }
+    }
+
     func binding(_ id: UUID) -> Binding<Note> {
         Binding(
             get: { self.notes.first { $0.id == id } ?? Note(seq: 0, text: "") },

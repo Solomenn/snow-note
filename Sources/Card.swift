@@ -20,7 +20,8 @@ final class DropMotion: ObservableObject {
 
     func saveSize() {
         UserDefaults.standard.set(Double(width), forKey: "glassW")
-        if let h = fixedHeight { UserDefaults.standard.set(Double(h), forKey: "glassH") }
+        // 高度没固定 → 不留记录，下次打开也跟着字数变
+        if let h = fixedHeight { UserDefaults.standard.set(Double(h), forKey: "glassH") } else { UserDefaults.standard.removeObject(forKey: "glassH") }
     }
 }
 

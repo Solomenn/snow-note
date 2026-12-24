@@ -199,7 +199,7 @@ extension AppDelegate {
                 ("36 点主页上第二张主便签「甲」，打字；再点玻璃上的字，打字", {
                     guard let id = self.onMain({ self.store.notes.first { $0.text == "甲" }?.id }) else { return }
                     let t = self.mainSpot("tile.\(id)")
-                    self.click(NSPoint(x: t.minX + 60, y: t.maxY - 118)); usleep(500_000); self.type("己")
+                    self.click(NSPoint(x: t.minX + 30, y: t.maxY - 118)); usleep(500_000); self.type("己")
                     self.click(self.glassPoint); usleep(500_000); self.type("庚")
                 }),
                 ("34 鼠标移开，字保持新的透明度", { self.move(self.snowPoint) }),
@@ -265,6 +265,29 @@ extension AppDelegate {
                     try? p.run(); p.waitUntilExit()
                 }),
                 ("74 光标在玻璃里按 ⌘W：玻璃应该收回", { self.click(self.snowPoint); usleep(400_000); self.key(13, flags: .maskCommand) }),
+                ("75 新建小便签写一行，点一下最下面的边，再写三行：应该变高", {
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("子"); usleep(500_000)
+                    if let w = self.smallWindow(text: "子") { self.click(self.smallBottom(w)) }
+                    usleep(400_000); for s in ["丑", "寅", "卯"] { self.key(36); self.type(s) }
+                }),
+                ("76 把小便签的下边往上拖 40", {
+                    if let w = self.smallWindow(text: "子") { let p = self.smallBottom(w); self.drag(p, NSPoint(x: p.x, y: p.y + 40)) }
+                }),
+                ("77 双击小便签最下面的边：应该恢复成四行高", { if let w = self.smallWindow(text: "子") { self.doubleClick(self.smallBottom(w)) } }),
+                ("78 玻璃的下边往下拖 60", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    let p = self.glassEdge(bottom: true); self.drag(p, NSPoint(x: p.x, y: p.y - 60))
+                }),
+                ("79 双击玻璃最下面的边：应该恢复成拖之前的高", { self.doubleClick(self.glassEdge(bottom: true)) }),
+                ("80 点一下玻璃最下面的边，再写三行：应该变高", {
+                    usleep(700_000); self.click(self.glassEdge(bottom: true)); usleep(400_000)
+                    for s in ["辰", "巳", "午"] { self.key(36); self.type(s) }
+                }),
+                ("81 主页打开最近删除，按 Esc：应该回到便签", {
+                    self.click(self.menuIcon); usleep(500_000)
+                    if let w = self.smallWindow(text: "子") { self.pick(self.smallText(w), "删除"); usleep(600_000) }
+                    self.pick(self.mainBlank, "最近删除"); usleep(800_000); self.shoot2(dir: dir, name: "81a"); self.key(53)
+                }),
             ]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
@@ -388,6 +411,7 @@ extension AppDelegate {
         var lines = ["== \(name)"]
         lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 字的透明度=\(UserDefaults.standard.object(forKey: "skyAlpha") ?? "默认") 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
         lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
+        lines.append("  在看最近删除=\(store.binOpen)")
         lines.append("  剪贴板:「\(NSPasteboard.general.string(forType: .string) ?? "")」 开机时启动=\(SMAppService.mainApp.status == .enabled) 键盘在\(NSApp.keyWindow === mainWindow ? "主页" : NSApp.keyWindow === drop.panel ? "雪景玻璃" : NSApp.keyWindow == nil ? "别处" : "小便签")")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         lines.append("  垃圾桶: " + store.trash.map { "「\($0.sky)|\($0.text)」" }.joined(separator: " "))
@@ -465,6 +489,16 @@ extension AppDelegate {
         guard let n else { Store.trace("菜单里没有「\(title)」 菜单=\(onMain { Self.openMenu?.items.map(\.title) ?? [] })"); key(53); return }
         for _ in 0...n { key(125); usleep(60_000) }
         key(36); usleep(200_000)
+    }
+    func smallBottom(_ w: FloatNoteWindow) -> NSPoint { onMain { NSPoint(x: w.panel.frame.midX, y: w.panel.frame.minY + 14) } }
+    func doubleClick(_ p: NSPoint) {
+        post(.mouseMoved, p); usleep(120_000)
+        for n in 1...2 {
+            for t in [CGEventType.leftMouseDown, .leftMouseUp] {
+                let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: cg(p), mouseButton: .left)
+                e?.flags = []; e?.setIntegerValueField(.mouseEventClickState, value: Int64(n)); e?.post(tap: .cghidEventTap); usleep(50_000)
+            }
+        }
     }
     func rightClick(_ p: NSPoint) { post(.mouseMoved, p); usleep(120_000); post(.rightMouseDown, p, .right); usleep(70_000); post(.rightMouseUp, p, .right) }
     func drag(_ a: NSPoint, _ b: NSPoint, slow: Bool = false) {
