@@ -7,7 +7,8 @@ pkill -x SnowNote 2>/dev/null; sleep 1
 rm -rf "$D"; mkdir -p "$D"
 defaults delete com.solomenn.snownote 2>/dev/null
 cp scripts/perf_notes.json "$D/notes.json"
-defaults write com.solomenn.snownote pinned -bool true
+[ -n "$NO_SMALL" ] && sed -i "" 's/"floating": true/"floating": false/' "$D/notes.json"
+defaults write com.solomenn.snownote pinned -bool ${PIN:-true}
 defaults write com.solomenn.snownote pinnedX -float 200
 defaults write com.solomenn.snownote pinnedY -float 600
 defaults write com.solomenn.snownote didSetupLogin -bool true
@@ -22,6 +23,6 @@ span() {  # 名字 秒数
 if [ -z "$APP" ]; then span "$1" 20; exit; fi
 "$APP/Contents/MacOS/SnowNote" & PID=$!
 sleep 2.5; span "刚打开（雪在飘）" 5
-sleep 7; span "放着不动" 25
-screencapture -x "shots/perf_$NAME.png"
+sleep 7; span "放着不动" 15
+screencapture -x "shots/perf_$NAME-1.png"; sleep 3; screencapture -x "shots/perf_$NAME-2.png"
 kill $PID 2>/dev/null

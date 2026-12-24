@@ -29,46 +29,17 @@ kill -0 $PID || exit 3
 kill $PID
 sleep 1
 
-# 模拟用户：在干净的状态下（没有便签、没有设置）第一次打开，按顺序用一遍；退出后重新打开再看
-rm -rf "$HOME/Library/Application Support/SnowNote"
-defaults delete com.solomenn.snownote 2>/dev/null || true
-mkdir -p shots/scenario
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario "$PWD/shots/scenario" &
-PID=$!
-for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-sleep 1
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario2 "$PWD/shots/scenario" &
-PID=$!
-for i in $(seq 1 45); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario/notes.json 2>/dev/null || true
-
-# 第二条轨迹：同样从空白开始
-pkill -x SnowNote 2>/dev/null || true
-rm -rf "$HOME/Library/Application Support/SnowNote"
-defaults delete com.solomenn.snownote 2>/dev/null || true
-mkdir -p shots/scenario_b
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario3 "$PWD/shots/scenario_b" &
-PID=$!
-for i in $(seq 1 160); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-sleep 1
-./build/SnowNote.app/Contents/MacOS/SnowNote --scenario4 "$PWD/shots/scenario_b" &
-PID=$!
-for i in $(seq 1 45); do kill -0 $PID 2>/dev/null || break; sleep 1; done
-kill $PID 2>/dev/null || true
-cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario_b/notes.json 2>/dev/null || true
 # 量 CPU：放着不动时应该接近 0
 pkill -x SnowNote 2>/dev/null || true
 sleep 3
 {
   scripts/perf.sh "" "没开应用"
-  scripts/perf.sh build/SnowNote.app 新版
-  # 对照（只在 preview）
-  git worktree add -f /tmp/old d1fc4d2 >/dev/null 2>&1 && cp build.sh /tmp/old/ && (cd /tmp/old && git checkout -q -- build.sh && ./build.sh >/dev/null 2>&1)
-  scripts/perf.sh /tmp/old/build/SnowNote.app 旧版
-  git worktree remove --force /tmp/old
+  export SNOW_LOG=1
+  scripts/perf.sh build/SnowNote.app 全开
+  NO_SMALL=1 scripts/perf.sh build/SnowNote.app 只有玻璃
+  NO_SMALL=1 SNOW_OFF=1 scripts/perf.sh build/SnowNote.app 只有玻璃无雪
+  PIN=false scripts/perf.sh build/SnowNote.app 只有小便签
+  NO_SMALL=1 PIN=false scripts/perf.sh build/SnowNote.app 什么都不开
 } > shots/perf.txt 2>&1 || true
 cat shots/perf.txt
 

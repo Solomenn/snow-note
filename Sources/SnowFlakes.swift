@@ -22,6 +22,8 @@ final class SnowFlakesView: NSView {
         }
     }
 
+    static let env = ProcessInfo.processInfo.environment
+    static func log(_ s: String) { if env["SNOW_LOG"] != nil { FileHandle.standardError.write("  \(Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) \(s)\n".data(using: .utf8)!) } }
     static let idle = 8.0        // 多少秒没动静就停
     static let slowdown = 1.5    // 用多少秒慢慢停住
 
@@ -90,6 +92,8 @@ final class SnowFlakesView: NSView {
 
     // 有动静：雪飘起来，重新数 8 秒
     private func touch() {
+        if Self.env["SNOW_OFF"] != nil { return }
+        if !running { Self.log("飘") }
         lastTouch = CACurrentMediaTime()
         guard let w = window, w.occlusionState.contains(.visible) || !w.isVisible else { return }
         if !running {
@@ -126,6 +130,7 @@ final class SnowFlakesView: NSView {
         timer?.invalidate()
         timer = nil
         guard running else { return }
+        Self.log("停")
         setSpeed(0)
         running = false
         CATransaction.begin()
