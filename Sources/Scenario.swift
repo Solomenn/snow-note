@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ServiceManagement
 
 // 测试用：SnowNote --scenario 目录（第一次打开）/ --scenario2 目录（退出后重新打开）。
 // 用系统的鼠标、键盘事件，按真实用户的顺序把应用用一遍；每一步之后截一张全屏图，
@@ -208,6 +209,59 @@ extension AppDelegate {
                     DispatchQueue.main.async { NSApp.terminate(nil) }
                 }),
             ]
+        } else if part == 6 {
+            // 第二轮检查：只看现在是什么样，不改软件
+            steps = [
+                ("60 第一次打开应用，什么都不点", {}),
+                ("61 在访达里再打开一次应用", { self.sh("open \(Bundle.main.bundlePath)") }),
+                ("62 空的主页", { DispatchQueue.main.sync { self.showMain() } }),
+                ("63 点图标，雪上写「第一张的字」", { self.click(self.menuIcon); usleep(900_000); self.type("第一张的字") }),
+                ("64 玻璃上右键新建主便签，写「二」", { self.pick(self.snowPoint, "新建主便签"); usleep(900_000); self.type("二") }),
+                ("65 按一次 ⌘Z", { self.key(6, flags: .maskCommand) }),
+                ("66 再按两次 ⌘Z", { self.key(6, flags: .maskCommand); usleep(300_000); self.key(6, flags: .maskCommand) }),
+                ("67 玻璃上右键删除，再按 ⌘Z", { self.pick(self.snowPoint, "删除"); usleep(700_000); self.key(6, flags: .maskCommand) }),
+                ("68 点主页空白，主页右键新建主便签三次，都不写字", {
+                    self.key(53); usleep(500_000)
+                    for _ in 0..<3 { self.pick(self.mainBlank, "新建主便签"); usleep(700_000) }
+                }),
+                ("69 新建小便签 A、B", {
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("小便签A")
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("小便签B")
+                }),
+                ("70 收回 A，再新建 C", {
+                    if let w = self.smallWindow(text: "小便签A") { self.pick(self.smallText(w), "收回") }
+                    usleep(500_000)
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("小便签C")
+                }),
+                ("71 光标在 C 里按 Esc", { self.key(53) }),
+                ("72 光标在 C 里按 ⌘W", { self.key(53); usleep(200_000); self.key(13, flags: .maskCommand) }),
+                ("73 光标在 C 里打字", { self.type("x") }),
+                ("74 打开玻璃，再点主页的主便签打字，按 Esc", {
+                    self.click(self.menuIcon); usleep(900_000)
+                    guard let id = self.onMain({ self.store.shown(small: false).first?.id }) else { return }
+                    let t = self.mainSpot("tile.\(id)")
+                    self.click(NSPoint(x: t.minX + 60, y: t.maxY - 118)); usleep(500_000); self.type("主页字"); usleep(500_000)
+                    self.key(53)
+                }),
+                ("75 接着打字，看光标还在不在", { self.type("后") }),
+                ("76 主页第一张的雪上写 12 行", { for i in 1...12 { self.key(36); self.type("第\(i)行") } }),
+                ("77 点图标，雪上写很多行，点到玻璃上的字", {
+                    self.click(self.menuIcon); usleep(900_000); for i in 1...16 { self.type("行\(i)"); self.key(36) }
+                    self.click(self.glassPoint)
+                }),
+                ("78 主页打着字时右键一个没选中的词", {
+                    self.key(53); usleep(500_000)
+                    guard let id = self.onMain({ self.store.shown(small: false).first?.id }) else { return }
+                    let t = self.mainSpot("tile.\(id)")
+                    self.rightClick(NSPoint(x: t.minX + 30, y: t.maxY - 124)); usleep(800_000); self.shoot2(dir: dir, name: "78a"); self.key(53)
+                }),
+                ("79 主页第一张删掉，看最近删除里显示几行", {
+                    guard let id = self.onMain({ self.store.shown(small: false).first?.id }) else { return }
+                    let t = self.mainSpot("tile.\(id)")
+                    self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除"); usleep(600_000)
+                    self.pick(self.mainBlank, "最近删除")
+                }),
+            ]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
             func slow(_ s: String) { for c in s { self.type(String(c)); usleep(230_000) } }
@@ -291,7 +345,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
@@ -308,6 +362,11 @@ extension AppDelegate {
     }
 
     // 截全屏，并把这一刻的状态写进 scenario.txt
+    private func sh(_ c: String) {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/bash"); p.arguments = ["-c", c]
+        try? p.run(); p.waitUntilExit()
+    }
+
     // 一步中间多拍一张
     private func shoot2(dir: String, name: String) {
         let p = Process()
@@ -325,6 +384,7 @@ extension AppDelegate {
         var lines = ["== \(name)"]
         lines.append("  雪景玻璃: 显示=\(drop.isShown) 固定=\(drop.motion.pinned) 位置=\(Int(drop.panel.frame.minX)),\(Int(drop.panel.frame.maxY)) 字的透明度=\(UserDefaults.standard.object(forKey: "skyAlpha") ?? "默认") 大小=\(Int(drop.motion.width))x\(Int(drop.motion.cardHeight))")
         lines.append("  正在拖的便签: \(TestSpots.dragging ? "有" : "无")")
+        lines.append("  键盘在: \(NSApp.keyWindow === mainWindow ? "主页" : NSApp.keyWindow === drop.panel ? "雪景玻璃" : NSApp.keyWindow == nil ? "没有" : "小便签") 光标=\(NSApp.keyWindow?.firstResponder is NSTextView) 开机启动=\(SMAppService.mainApp.status == .enabled)")
         lines.append("  主页窗口: \(mainWindow?.isVisible == true ? "开着" : "关着")")
         lines.append("  垃圾桶: " + store.trash.map { "「\($0.sky)|\($0.text)」" }.joined(separator: " "))
         for n in store.notes {
