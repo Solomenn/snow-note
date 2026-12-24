@@ -197,10 +197,15 @@ extension AppDelegate {
             ]
         } else if part == 6 {
             steps = [
-                ("01 打开主页，全屏（主页自己占一个桌面）", { usleep(2_000_000); DispatchQueue.main.sync { self.showMain(); SnowFlakesView.note("全屏"); self.mainWindow!.toggleFullScreen(nil) }; usleep(3_000_000) }),
+                ("01 打开主页，全屏（主页自己占一个桌面）", { usleep(2_000_000); DispatchQueue.main.sync {
+                    NSApp.setActivationPolicy(.regular); self.showMain(); self.mainWindow!.collectionBehavior = [.fullScreenPrimary]
+                }; usleep(1_500_000); DispatchQueue.main.sync { SnowFlakesView.note("全屏"); self.mainWindow!.toggleFullScreen(nil) }; usleep(4_000_000) }),
                 ("02 ⌃← 切回第一个桌面", { SnowFlakesView.note("左"); self.key(123, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad]); usleep(2_500_000) }),
                 ("03 ⌃→ 切过去", { SnowFlakesView.note("右"); self.key(124, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad]); usleep(2_500_000) }),
                 ("04 ⌃← 切回来", { SnowFlakesView.note("左"); self.key(123, flags: [.maskControl, .maskSecondaryFn, .maskNumericPad]); usleep(2_500_000) }),
+                ("06 主页藏起来 1 秒再出来，两次", { for _ in 0..<2 {
+                    DispatchQueue.main.sync { SnowFlakesView.note("藏"); self.mainWindow!.orderOut(nil) }; usleep(1_000_000)
+                    DispatchQueue.main.sync { SnowFlakesView.note("出"); self.mainWindow!.makeKeyAndOrderFront(nil) }; usleep(1_000_000) } }),
                 ("05 退出全屏", { DispatchQueue.main.sync { SnowFlakesView.note("退全屏"); self.mainWindow!.toggleFullScreen(nil) }; usleep(3_000_000)
                     try? SnowFlakesView.log.joined(separator: "\n").write(toFile: "/tmp/spaces/log.txt", atomically: true, encoding: .utf8) }),
             ]

@@ -27,21 +27,19 @@ final class SnowFlakesView: NSView {
     static let diag = CommandLine.arguments.contains("--spaces")
     static func note(_ s: String) { if diag { log.append(String(format: "%.3f ", CACurrentMediaTime()) + s) } }
     private var probe: Timer?
-    private var lastY: [CGPoint] = []
     func startProbe() {
         guard Self.diag, probe == nil else { return }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             guard let self else { return }
-            let now = self.flakes.map { $0.layer.presentation()?.position ?? $0.layer.position }
-            if now.count == self.lastY.count {
-                for (i, p) in now.enumerated() {
-                    let q = self.lastY[i]
-                    if p.y < q.y - 0.3 || abs(p.x - q.x) > 3 || p.y > q.y + 3 {
-                        Self.note("粒\(i) 窗宽\(Int(self.bounds.width)) \(String(format: "%.1f,%.1f → %.1f,%.1f", q.x, q.y, p.x, p.y)) 飘=\(self.running) 半径=\(self.flakes[i].layer.bounds.width / 2)")
-                    }
+            guard self.running else { return }
+            let T = (CACurrentMediaTime() - self.field.beginTime) * Double(self.field.speed) + self.field.timeOffset
+            for (i, f) in self.flakes.enumerated() {
+                guard let p = f.layer.presentation()?.position else { continue }
+                let e = f.at(T)
+                if abs(p.y - e.y) > 2.5 && abs(p.y - e.y) < f.span - 5 || abs(p.x - e.x) > 2 {
+                    Self.note("粒\(i) 窗宽\(Int(self.bounds.width)) 实际\(String(format: "%.1f,%.1f 应在%.1f,%.1f", p.x, p.y, e.x, e.y)) 动画=\(f.layer.animationKeys() ?? [])")
                 }
             }
-            self.lastY = now
         }
         RunLoop.main.add(t, forMode: .common)
         probe = t
