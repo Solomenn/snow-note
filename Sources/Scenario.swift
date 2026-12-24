@@ -289,6 +289,48 @@ extension AppDelegate {
                     self.pick(self.mainBlank, "最近删除"); usleep(800_000); self.shoot2(dir: dir, name: "81a"); self.key(53)
                 }),
             ]
+        } else if part == 9 {
+            // 录屏：每个动画各做一遍，动作开始的时间写进 times.txt
+            let acts: [(String, () -> Void)] = [
+                ("玻璃落下", { self.click(self.menuIcon) }),
+                ("写字", { self.type("写完周报") }),
+                ("换成新的主便签", { self.pick(self.snowPoint, "新建主便签") }),
+                ("写字2", { self.type("买一把新伞"); usleep(500_000) }),
+                ("小便签弹出", { self.pick(self.snowPoint, "新建小便签") }),
+                ("写字3", { self.type("周五下午三点组会") }),
+                ("拖动小便签", { if let w = self.smallWindow(text: "周五") { self.drag(self.smallHeader(w), NSPoint(x: 240, y: 300), slow: true) } }),
+                ("小便签收回", { self.key(53) }),
+                ("打开主页", { DispatchQueue.main.sync { self.showMain() } }),
+                ("主页新建主便签", { self.pick(self.mainBlank, "新建主便签") }),
+                ("写字4", { self.type("给家里打电话"); usleep(500_000) }),
+                ("放到雪景玻璃上", {
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "写完周报" }?.id }) else { return }
+                    let t = self.mainSpot("tile.\(id)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "放到雪景玻璃上")
+                }),
+                ("玻璃上删除", { self.pick(self.snowPoint, "删除") }),
+                ("撤销删除", { self.key(6, flags: .maskCommand) }),
+                ("玻璃收回", { self.click(self.menuIcon) }),
+                ("主页删除", {
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "给家里打电话" }?.id }) else { return }
+                    let t = self.mainSpot("tile.\(id)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除")
+                }),
+                ("打开最近删除", { self.pick(self.mainBlank, "最近删除") }),
+                ("放回去", {
+                    guard let id = self.onMain({ self.store.trash.first?.id }) else { return }
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "放回去")
+                }),
+                ("小便签开出来", {
+                    guard let id = self.smallID(0) else { return }
+                    let t = self.mainSpot("tile.\(id)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 10), "开在最前面")
+                }),
+                ("小便签删除", { if let w = self.smallWindow(text: "周五") { self.pick(self.smallText(w), "删除") } }),
+            ]
+            steps = [("90 录屏", {
+                let t0 = Date().timeIntervalSince1970
+                var log = "开始 \(t0)\n"
+                for (n, f) in acts { log += "\(n) \(Date().timeIntervalSince1970)\n"; f(); usleep(1_400_000) }
+                try? log.write(toFile: dir + "/times.txt", atomically: true, encoding: .utf8)
+            })]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
             func slow(_ s: String) { for c in s { self.type(String(c)); usleep(230_000) } }
@@ -377,7 +419,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 || part == 9 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
