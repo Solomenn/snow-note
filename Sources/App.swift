@@ -165,7 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 便签文件坏了：告诉用户现在看到的是哪来的、坏文件在哪
         if let p = store.problem {
-            DispatchQueue.main.async {
+            // 用 RunLoop 而不是 DispatchQueue：提示开着的时候，应用里别的事照样能做，不用排队等它关掉
+            RunLoop.main.perform {
                 NSApp.activate(ignoringOtherApps: true)
                 let a = NSAlert()
                 a.window.appearance = NSAppearance(named: .darkAqua)
