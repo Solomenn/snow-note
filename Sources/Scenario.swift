@@ -289,6 +289,60 @@ extension AppDelegate {
                     self.pick(self.mainBlank, "最近删除"); usleep(800_000); self.shoot2(dir: dir, name: "81a"); self.key(53)
                 }),
             ]
+        } else if part == 10 || part == 11 {
+            if part == 11 { FX.force = false }   // 按系统的"减弱动态效果"来
+            func note(_ t: String) -> UUID? { self.onMain { self.store.notes.first { $0.text.contains(t) }?.id } }
+            func tilePoint(_ id: UUID) -> NSPoint { let r = self.mainSpot("tile.\(id)"); return NSPoint(x: r.minX + 30, y: r.maxY - 118) }
+            steps = [
+                ("10 小便签写「一二三四五六」；在主页把它删到只剩「一」；回小便签按 ⌘Z", {
+                    self.key(53); usleep(600_000); DispatchQueue.main.sync { self.showMain() }; usleep(700_000)
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("一二三四五六"); usleep(700_000)
+                    guard let id = note("一二") else { return }
+                    self.click(self.center(self.mainSpot("smalltext.\(id)"))); usleep(500_000)
+                    self.key(125, flags: .maskCommand); for _ in 0..<5 { self.key(51) }; usleep(700_000); self.shoot(dir: dir, name: "10a 主页删完")
+                    if let w = self.smallWindow(text: "一") { self.click(self.smallText(w)); usleep(400_000); self.key(6, flags: .maskCommand) }
+                }),
+                ("11 再按两次 ⌘Z，再打「后」", { self.key(6, flags: .maskCommand); usleep(200_000); self.key(6, flags: .maskCommand); usleep(200_000); self.type("后") }),
+                ("12 主页主便签写「甲甲甲」，另一张写「乙乙」，删掉乙，⌘Z 放回来，点甲接着打「丙」，再按一次 ⌘Z", {
+                    if let w = self.onMain({ self.floats?.windows.values.first }) { self.click(self.smallText(w)); usleep(300_000); self.key(53); usleep(500_000) }
+                    self.pick(self.mainBlank, "新建主便签"); usleep(800_000); self.type("甲甲甲"); usleep(500_000)
+                    self.pick(self.mainBlank, "新建主便签"); usleep(800_000); self.type("乙乙"); usleep(600_000)
+                    guard let b = note("乙乙") else { return }
+                    let t = self.mainSpot("tile.\(b)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除"); usleep(900_000)
+                    self.key(6, flags: .maskCommand); usleep(900_000)
+                    guard let j = note("甲甲甲") else { return }
+                    self.click(tilePoint(j)); usleep(500_000); self.key(125, flags: .maskCommand); self.type("丙"); usleep(600_000)
+                    self.key(6, flags: .maskCommand)
+                }),
+                ("13 再按两次 ⌘Z", { self.key(6, flags: .maskCommand); usleep(300_000); self.key(6, flags: .maskCommand) }),
+                ("14 主便签在主页写「原来的」，放到玻璃上，在玻璃上全删掉写「新」，回主页点它按 ⌘Z", {
+                    self.pick(self.mainBlank, "新建主便签"); usleep(800_000); self.type("原来的"); usleep(600_000)
+                    guard let id = note("原来的") else { return }
+                    let t = self.mainSpot("tile.\(id)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "放到雪景玻璃上"); usleep(1_200_000)
+                    self.key(0, flags: .maskCommand); self.key(51); self.type("新"); usleep(700_000)
+                    self.click(tilePoint(id)); usleep(500_000); self.key(6, flags: .maskCommand)
+                }),
+                ("15 连点积雪图标 5 下（每下隔 0.12 秒）：开着的玻璃应该是关着", {
+                    let p = self.menuIcon
+                    for _ in 0..<5 { self.click(p); usleep(20_000) }
+                }),
+                ("16 再连点 3 下：应该是开着，光标在雪上", { let p = self.menuIcon; for _ in 0..<3 { self.click(p); usleep(20_000) } }),
+                ("17 打字「快」", { self.type("快") }),
+                ("18 新建小便签写「短」，按 Esc 后马上从主页再开出来：应该看得见", {
+                    self.click(self.menuIcon); usleep(500_000)
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("短"); usleep(500_000)
+                    guard let id = note("短") else { return }
+                    self.key(53); usleep(60_000); self.onMain { self.store.setFloating(id, true) }
+                }),
+                ("19 在主页上删掉开着的「短」，马上按 ⌘Z：应该重新开出来", {
+                    guard let id = note("短") else { return }
+                    let t = self.mainSpot("tile.\(id)"); self.pick(NSPoint(x: t.midX, y: t.maxY - 10), "删除"); self.key(6, flags: .maskCommand)
+                }),
+                ("20 按 Esc 收回小便签后，马上点主页的主便签打「稳」", {
+                    guard let w = self.smallWindow(text: "短"), let id = self.onMain({ self.store.shown(small: false).last?.id }) else { return }
+                    self.click(self.smallText(w)); usleep(400_000); self.key(53); self.click(tilePoint(id)); usleep(150_000); self.type("稳")
+                }),
+            ]
         } else if part == 5 {
             // 录屏用：打开玻璃，雪上写字、换行、删字；玻璃上写字、删字；收回再打开
             func slow(_ s: String) { for c in s { self.type(String(c)); usleep(230_000) } }
@@ -377,7 +431,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 || part == 10 || part == 11 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
@@ -422,6 +476,8 @@ extension AppDelegate {
             let one = { (s: String) in s.replacingOccurrences(of: "\n", with: "⏎") }
             lines.append("  No.\(n.seq) \(tag)\(cur)\(fl) 雪/字=「\(one(n.text))」 玻璃=「\(one(n.sky))」")
         }
+        for w in floats?.windows.values.map({ $0 }) ?? [] { lines.append("  透明度=\(w.panel.alphaValue)") }
+        lines.append("  玻璃落下多少=\(drop.motion.pull) 键盘光标=\(NSApp.keyWindow?.firstResponder is NSTextView) 临时窗口=\(NSApp.windows.filter { $0.ignoresMouseEvents && $0.isVisible }.count) 减弱=\(!FX.on)")
         for w in floats?.windows.values.map({ $0 }) ?? [] {
             lines.append("  小窗 \(w.panel.frame.integral) 可见=\(w.panel.isVisible)")
         }
