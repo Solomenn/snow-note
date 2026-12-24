@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// 右键菜单：雪景玻璃、桌面上的小便签、主页，三处的功能都在这里，界面上不放按钮。
+// 右键菜单：雪景玻璃、小便签、主页，三处的功能都在这里，界面上不放按钮。
 // 在字上右键时，菜单最下面还有剪切、拷贝、粘贴、全选。按住 Control 点左键也算右键。
 final class ActionItem: NSMenuItem {
     private let run: () -> Void
@@ -16,18 +16,29 @@ final class ActionItem: NSMenuItem {
     @objc private func fire() { run() }
 }
 
-// 菜单里的一行滑杆：雪景玻璃和主页上，天空里的字有多透明。往左更透明，拖的时候字当场变
+// 菜单里的一行滑杆：雪景玻璃和主页上，天空里的字有多透明。左头写着"透明"，右头写着"清楚"，拖的时候字当场变
 final class AlphaRow: NSView {
     let slider = NSSlider(value: 0.88, minValue: 0.15, maxValue: 1, target: nil, action: nil)
     init() {
-        super.init(frame: NSRect(x: 0, y: 0, width: 230, height: 30))
-        let label = NSTextField(labelWithString: "天空的字")
-        label.font = .menuFont(ofSize: 0)
-        label.sizeToFit()
-        label.setFrameOrigin(NSPoint(x: 14, y: (30 - label.frame.height) / 2))
-        addSubview(label)
+        let width: CGFloat = 290
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 30))
+        func label(_ s: String, _ size: CGFloat, _ color: NSColor) -> NSTextField {
+            let l = NSTextField(labelWithString: s)
+            l.font = .menuFont(ofSize: size)
+            l.textColor = color
+            l.sizeToFit()
+            l.setFrameOrigin(NSPoint(x: 14, y: (30 - l.frame.height) / 2))
+            addSubview(l)
+            return l
+        }
+        let name = label("天空的字", 0, .labelColor)
+        let low = label("透明", 11, .secondaryLabelColor)
+        let high = label("清楚", 11, .secondaryLabelColor)
+        low.frame.origin.x = name.frame.maxX + 12
+        high.frame.origin.x = width - 14 - high.frame.width
         slider.controlSize = .small
-        slider.frame = NSRect(x: label.frame.maxX + 10, y: 5, width: 230 - label.frame.maxX - 24, height: 20)
+        slider.frame = NSRect(x: low.frame.maxX + 4, y: 5, width: high.frame.minX - low.frame.maxX - 8, height: 20)
+        slider.setAccessibilityLabel("天空的字有多清楚")
         slider.doubleValue = UserDefaults.standard.object(forKey: "skyAlpha") as? Double ?? 0.88
         slider.isContinuous = true
         slider.target = self
@@ -94,12 +105,13 @@ extension AppDelegate {
             m.addItem(ActionItem("新建主便签", "snowflake") { self.newSnowOnGlass() })
             m.addItem(ActionItem("新建小便签", "macwindow") { self.newSmallNote() })
             m.addItem(.separator())
-            m.addItem(ActionItem("固定在桌面", "pin", on: drop.motion.pinned) { self.drop.togglePin() })
+            m.addItem(ActionItem("固定在最前面", "pin", on: drop.motion.pinned) { self.drop.togglePin() })
             m.addItem(ActionItem("打开主页", "square.grid.2x2") { self.showMain() })
             m.addItem(alphaRow())
             m.addItem(.separator())
             m.addItem(ActionItem("收回", "xmark") { self.drop.retract() })
             if let n = store.current, !n.isBlank {
+                m.addItem(.separator())   // 收回和删除隔开，免得手滑点错
                 m.addItem(ActionItem("删除", "trash") { self.store.delete(n.id) })
             }
             return m
@@ -110,6 +122,7 @@ extension AppDelegate {
             m.addItem(ActionItem("打开主页", "square.grid.2x2") { self.showMain() })
             m.addItem(.separator())
             m.addItem(ActionItem("收回", "xmark") { self.store.retractSmall(id) })
+            m.addItem(.separator())
             m.addItem(ActionItem("删除", "trash") { self.store.delete(id) })
             return m
         }
@@ -120,7 +133,10 @@ extension AppDelegate {
         if store.binOpen {
             if let hit, let n = store.trash.first(where: { $0.id.uuidString == hit }) {
                 m.addItem(ActionItem("放回去", "arrow.uturn.backward", close { self.store.restore(n.id) }))
-                m.addItem(ActionItem("彻底删掉", "trash", close { self.store.erase(n.id) }))
+                m.addItem(.separator())
+                m.addItem(ActionItem("彻底删掉", "trash") {
+                    if self.confirmErase() { withAnimation(.easeInOut(duration: 0.25)) { self.store.erase(n.id) } }
+                })
             } else {
                 m.addItem(ActionItem("回到便签", "chevron.left", close { self.store.binOpen = false }))
             }
@@ -128,9 +144,9 @@ extension AppDelegate {
         }
         if let hit, let n = store.notes.first(where: { $0.id.uuidString == hit }) {
             if n.small {
-                m.addItem(ActionItem("开在桌面上", "macwindow", on: n.floating) { self.store.setFloating(n.id, !n.floating) })
+                m.addItem(ActionItem("开在最前面", "macwindow", on: n.floating) { self.store.setFloating(n.id, !n.floating) })
             } else {
-                m.addItem(ActionItem("放到雪景玻璃上", "snowflake", on: store.currentID == n.id, close { self.store.currentID = n.id }))
+                m.addItem(ActionItem("放到雪景玻璃上", "snowflake", on: store.currentID == n.id) { self.putOnGlass(n.id) })
             }
             m.addItem(ActionItem("删除", "trash", close { self.store.delete(n.id) }))
         } else {
@@ -149,6 +165,26 @@ extension AppDelegate {
         let i = NSMenuItem()
         i.view = AlphaRow()
         return i
+    }
+
+    // 主页右键"放到雪景玻璃上"：玻璃上刚打的字先存好，换成这一张；玻璃收着就落下来，让人看见
+    func putOnGlass(_ id: UUID) {
+        NotificationCenter.default.post(name: .snowFlush, object: nil)
+        withAnimation(.easeInOut(duration: 0.25)) { store.currentID = id }
+        if !drop.isShown { toggleDrop() }
+    }
+
+    // 彻底删掉找不回来，所以先问一次。选"彻底删掉"返回 true；选"取消"或按 Esc 返回 false
+    private func confirmErase() -> Bool {
+        let a = NSAlert()
+        a.messageText = "彻底删掉这张便签？"
+        a.informativeText = "删掉以后找不回来。"
+        a.window.appearance = NSAppearance(named: .darkAqua)
+        let erase = a.addButton(withTitle: "彻底删掉")
+        erase.hasDestructiveAction = true
+        erase.keyEquivalent = ""          // 按回车不会删
+        a.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
+        return a.runModal() == .alertFirstButtonReturn
     }
 
     // 玻璃上新建主便签：正在写的这张先存好（留在主页里），玻璃换成空白的，光标放在雪上；写了字才真的多出一张

@@ -38,6 +38,12 @@ PID=$!
 for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 sleep 1
+# 假装上次的便签在外接屏上、外接屏已经拔掉：把雪景玻璃和第一张小便签记下的位置改到屏幕外面，重新打开应该回到屏幕里
+defaults write com.solomenn.snownote pinnedX -float 5000
+NOTES="$HOME/Library/Application Support/SnowNote/notes.json"
+for i in 0 1 2 3; do
+  if [ "$(plutil -extract notes.$i.floating raw "$NOTES" 2>/dev/null)" = true ]; then plutil -replace notes.$i.fx -float 5000 "$NOTES"; break; fi
+done
 ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario2 "$PWD/shots/scenario" &
 PID=$!
 for i in $(seq 1 45); do kill -0 $PID 2>/dev/null || break; sleep 1; done
@@ -51,12 +57,12 @@ defaults delete com.solomenn.snownote 2>/dev/null || true
 mkdir -p shots/scenario_b
 ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario3 "$PWD/shots/scenario_b" &
 PID=$!
-for i in $(seq 1 160); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+for i in $(seq 1 200); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 sleep 1
 ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario4 "$PWD/shots/scenario_b" &
 PID=$!
-for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+for i in $(seq 1 130); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 cp "$HOME/Library/Application Support/SnowNote/notes.json" shots/scenario_b/notes.json 2>/dev/null || true
 # 量 CPU：雪一直飘，SnowNote 自己应该接近 0

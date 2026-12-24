@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// 拖边调整大小：雪景玻璃和桌面上的小便签都用这一套。
+// 拖边调整大小：雪景玻璃和小便签都用这一套。
 // 能拖的地方：左边、右边、下边，和下面两个角（最上面那一条是用来挪位置的，不调大小）。
 struct ResizeEdge: Equatable {
     var left = false, right = false, bottom = false
@@ -19,6 +19,21 @@ struct ResizeEdge: Equatable {
         if r < side { return ResizeEdge(right: true) }
         if b < side { return ResizeEdge(bottom: true) }
         return nil
+    }
+}
+
+extension NSRect {
+    // 便签的外框还抓得到（最上面那一条至少有 40 点宽露在某个屏幕里）：返回 nil，不用动。
+    // 抓不到（例如原来在外接屏上，外接屏拔掉了）：返回挪进主屏幕以后的外框，大小不变
+    func movedOnScreen() -> NSRect? {
+        let bar = NSRect(x: minX, y: maxY - 30, width: width, height: 30)   // 最上面用来拖动的那一条
+        let ok = NSScreen.screens.contains { s in
+            let r = s.visibleFrame.intersection(bar)
+            return r.width >= 40 && r.height >= 15
+        }
+        guard !ok, let v = NSScreen.main?.visibleFrame else { return nil }
+        return NSRect(x: Swift.max(v.minX, Swift.min(minX, v.maxX - width)),
+                      y: Swift.min(v.maxY - height, Swift.max(minY, v.minY)), width: width, height: height)
     }
 }
 

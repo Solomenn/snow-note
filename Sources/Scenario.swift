@@ -17,7 +17,7 @@ extension AppDelegate {
         var steps: [(String, () -> Void)] = []
         if part == 1 {
             steps = [
-                ("01 点菜单栏积雪图标", { self.click(self.menuIcon) }),
+                ("01 点菜单栏积雪图标，光标应该在雪上", { self.click(self.menuIcon) }),
                 ("02 点雪上，打字、Enter、再打字", { self.click(self.snowPoint); self.type("写完周报"); self.key(36); self.type("晚饭前发出去") }),
                 ("03 点玻璃上，打字", { self.click(self.glassPoint); self.type("results 文件夹") }),
                 ("04 在玻璃上右键，看菜单；Esc 关掉", { self.rightClick(self.glassPoint); usleep(700_000); self.shoot2(dir: dir, name: "04a"); self.key(53) }),
@@ -47,19 +47,24 @@ extension AppDelegate {
                     guard let id = self.onMain({ self.store.notes.first { !$0.small && $0.id != self.store.currentID }?.id }) else { return }
                     self.pick(self.center(self.mainSpot("tile.\(id)")), "放到雪景玻璃上")
                 }),
-                ("14 点积雪图标，看雪景玻璃显示哪张", { self.click(self.menuIcon) }),
+                ("14 什么都不点：雪景玻璃应该已经落下来，显示刚选的那张", {}),
                 ("15 右键收回雪景玻璃", { self.pick(self.snowPoint, "收回") }),
                 ("16 主页小便签那段第 2 张：右键重新打开", {
                     guard let id = self.smallID(1) else { return }
-                    self.pick(self.center(self.mainSpot("tile.\(id)")), "开在桌面上")
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "开在最前面")
                 }),
                 ("17 点积雪图标、右键固定，再点桌面别处", {
                     self.click(self.menuIcon); usleep(900_000)
-                    self.pick(self.snowPoint, "固定在桌面"); usleep(500_000); self.click(NSPoint(x: 60, y: 120))
+                    self.pick(self.snowPoint, "固定在最前面"); usleep(500_000); self.click(NSPoint(x: 60, y: 120))
                 }),
                 ("18 按住雪景玻璃顶上那一条拖到左边", { self.drag(self.headerDragPoint, NSPoint(x: 260, y: 600)) }),
-                ("19 按 ⌥空格", { self.key(49, flags: .maskAlternate) }),
-                ("20 再按 ⌥空格，打字", { self.key(49, flags: .maskAlternate); usleep(900_000); self.type("!") }),
+                ("19 点主页空白处，按 ⌥空格：玻璃不收，光标到雪上；打字", {
+                    self.click(self.mainBlank); usleep(400_000); self.key(49, flags: .maskAlternate); usleep(900_000); self.type("?")
+                }),
+                ("20 再按 ⌥空格收回，又按一次打开，打字", {
+                    self.key(49, flags: .maskAlternate); usleep(900_000); self.shoot2(dir: dir, name: "20a")
+                    self.key(49, flags: .maskAlternate); usleep(900_000); self.type("!")
+                }),
                 ("21 等 0.2 秒就退出应用", { usleep(200_000); DispatchQueue.main.async { NSApp.terminate(nil) } }),
             ]
         } else if part == 3 {
@@ -69,6 +74,14 @@ extension AppDelegate {
                 ("01 按 ⌥空格，不点任何地方直接打字", { self.key(49, flags: .maskAlternate); usleep(900_000); self.type("先打的字") }),
                 ("02 Enter 三次，再打一行", { for _ in 0..<3 { self.key(36) }; self.type("第五行") }),
                 ("03 点玻璃上，打字", { self.click(self.glassPoint); usleep(500_000); self.type("天空") }),
+                ("37 雪上有没选定的拼音时按 Esc：玻璃应该还在", {
+                    self.click(self.snowPoint); usleep(500_000)
+                    self.onMain {
+                        (self.drop.panel.firstResponder as? NSTextView)?
+                            .setMarkedText("pin", selectedRange: NSRange(location: 3, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+                    }
+                    usleep(300_000); self.shoot2(dir: dir, name: "37a"); self.key(53)
+                }),
                 ("04 点雪上，⌘A 全选，删掉", { self.click(self.snowPoint); usleep(500_000); self.key(0, flags: .maskCommand); self.key(51) }),
                 ("05 按住玻璃顶上那一条往上推", { let p = self.headerDragPoint; self.drag(p, NSPoint(x: p.x, y: p.y + 80)) }),
                 ("06 点积雪图标，看玻璃上剩下什么", { self.click(self.menuIcon) }),
@@ -93,7 +106,7 @@ extension AppDelegate {
                     self.click(self.center(self.mainSpot("smalltext.\(id)"))); usleep(500_000)
                     self.key(125, flags: .maskCommand); self.type("改")
                 }),
-                ("13 在桌面上的小窗里打字（点进去，⌘↓ 到末尾）", {
+                ("13 在开着的小便签里打字（点进去，⌘↓ 到末尾）", {
                     if let w = self.onMain({ self.floats?.windows.values.first }) {
                         let p = self.onMain { () -> NSPoint in
                             guard let r = Spots.rects["floattext.\(w.id)"] else { return .zero }
@@ -104,7 +117,7 @@ extension AppDelegate {
                 }),
                 ("14 主页小便签：右键关掉桌面上的小窗", {
                     guard let id = self.smallID(0) else { return }
-                    self.pick(self.center(self.mainSpot("tile.\(id)")), "开在桌面上")
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "开在最前面")
                 }),
                 ("15 主页里挂在玻璃上的那张雪景便签：右键删除", {
                     guard let id = self.onMain({ self.store.currentID }) else { return }
@@ -137,7 +150,7 @@ extension AppDelegate {
                 ("22 右键积雪图标，选第一项（打开主页）", { self.rightClick(self.menuIcon); usleep(700_000); self.key(125); self.key(36) }),
                 ("23 点积雪图标、右键固定 钉住，再右键固定 取消", {
                     self.click(self.menuIcon); usleep(900_000)
-                    self.pick(self.snowPoint, "固定在桌面"); usleep(600_000); self.pick(self.snowPoint, "固定在桌面")
+                    self.pick(self.snowPoint, "固定在最前面"); usleep(600_000); self.pick(self.snowPoint, "固定在最前面")
                 }),
                 ("24 玻璃上右键新建主便签，打字", {
                     self.click(self.snowPoint); usleep(300_000); self.type("旧")
@@ -182,8 +195,8 @@ extension AppDelegate {
                     self.drag(NSPoint(x: r.minX + 8 + (r.width - 16) * 0.86, y: r.midY), NSPoint(x: r.minX + 8 + (r.width - 16) * 0.3, y: r.midY))
                     self.shoot2(dir: dir, name: "33b"); self.key(53)
                 }),
-                ("36 点主页上的「乙」，打字；再点玻璃上的字，打字", {
-                    guard let id = self.onMain({ self.store.notes.first { $0.text == "乙" }?.id }) else { return }
+                ("36 点主页上第二张主便签「甲」，打字；再点玻璃上的字，打字", {
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "甲" }?.id }) else { return }
                     let t = self.mainSpot("tile.\(id)")
                     self.click(NSPoint(x: t.minX + 60, y: t.maxY - 118)); usleep(500_000); self.type("己")
                     self.click(self.glassPoint); usleep(500_000); self.type("庚")
@@ -225,20 +238,41 @@ extension AppDelegate {
                     self.pick(self.center(self.mainSpot("tile.\(id)")), "放回去")
                 }),
                 ("47 点左上角的返回", { self.click(self.center(self.mainSpot("main.back"))) }),
-                ("48 小便签「丁戊」：右键全选、右键拷贝；主页小便签「小A改B」上右键粘贴", {
+                ("48 小便签「丁戊」：右键全选、右键拷贝；主页第一张的雪上右键粘贴", {
                     guard let w = self.smallWindow(text: "丁戊"),
-                          let id = self.onMain({ self.store.notes.first { $0.text == "小A改B" }?.id }) else { return }
+                          let id = self.onMain({ self.store.shown(small: false).first?.id }) else { return }
                     self.click(self.smallText(w)); usleep(300_000)
                     self.pick(self.smallText(w), "全选"); usleep(300_000); self.pick(self.smallText(w), "拷贝"); usleep(300_000)
-                    self.pick(self.center(self.mainSpot("smalltext.\(id)")), "粘贴"); usleep(300_000)
+                    let t = self.mainSpot("tile.\(id)")
+                    self.pick(NSPoint(x: t.minX + 60, y: t.maxY - 118), "粘贴"); usleep(300_000)
                     self.rightClick(self.mainBlank); usleep(700_000); self.shoot2(dir: dir, name: "48a"); self.key(53)
                 }),
-                ("49 主页上右键删除「甲」，最近删除里右键彻底删掉", {
-                    guard let id = self.onMain({ self.store.notes.first { $0.text == "甲" }?.id }) else { return }
+                ("49 主页上右键删除「乙」，最近删除里右键彻底删掉：先按 Esc 取消，再确认", {
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "乙" }?.id }) else { return }
                     let t = self.mainSpot("tile.\(id)")
                     self.pick(NSPoint(x: t.midX, y: t.maxY - 14), "删除"); usleep(600_000)
                     self.pick(self.mainBlank, "最近删除"); usleep(600_000)
-                    self.pick(self.center(self.mainSpot("tile.\(id)")), "彻底删掉")
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "彻底删掉"); usleep(900_000)
+                    self.shoot2(dir: dir, name: "49a"); self.key(53); usleep(700_000)
+                    self.shoot2(dir: dir, name: "49b")
+                    Store.trace("取消以后「乙」还在=\(self.onMain { self.store.trash.contains { $0.id == id } })")
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "彻底删掉"); usleep(900_000)
+                    let p = self.onMain { () -> NSPoint in
+                        func find(_ v: NSView) -> NSButton? {
+                            if let b = v as? NSButton, b.title == "彻底删掉" { return b }
+                            for s in v.subviews { if let b = find(s) { return b } }
+                            return nil
+                        }
+                        guard let w = NSApp.modalWindow, let c = w.contentView, let b = find(c) else { return .zero }
+                        let r = w.convertToScreen(b.convert(b.bounds, to: nil)); return NSPoint(x: r.midX, y: r.midY)
+                    }
+                    self.click(p)
+                }),
+                ("51 小便签「丁戊」：右键删除，最近删除里放回去，应该重新开出来", {
+                    guard let w = self.smallWindow(text: "丁戊") else { return }
+                    let id = w.id
+                    self.pick(self.smallText(w), "删除"); usleep(700_000); self.shoot2(dir: dir, name: "51a")
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "放回去")
                 }),
                 ("50 打开玻璃放 12 秒（雪还在飘），鼠标动一下，再打字", {
                     self.click(self.menuIcon); usleep(900_000); self.click(self.snowPoint)
@@ -296,7 +330,7 @@ extension AppDelegate {
         for n in store.notes {
             let tag = n.small ? "小便签" : "雪景"
             let cur = n.id == store.currentID ? " [挂在雪景玻璃上]" : ""
-            let fl = n.floating ? " [开在桌面上]" : ""
+            let fl = n.floating ? " [开在最前面]" : ""
             let one = { (s: String) in s.replacingOccurrences(of: "\n", with: "⏎") }
             lines.append("  No.\(n.seq) \(tag)\(cur)\(fl) 雪/字=「\(one(n.text))」 玻璃=「\(one(n.sky))」")
         }

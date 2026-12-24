@@ -1,5 +1,5 @@
 #!/bin/bash
-# 量 CPU：把一个 SnowNote.app 放着不动（雪景玻璃固定在桌面、开着两张小便签），看它和系统画面进程各用多少。
+# 量 CPU：把一个 SnowNote.app 放着不动（雪景玻璃固定在最前面、开着两张小便签），看它和系统画面进程各用多少。
 # 用法：scripts/perf.sh <SnowNote.app 的路径> <名字>
 APP="$1"; NAME="$2"
 D="$HOME/Library/Application Support/SnowNote"

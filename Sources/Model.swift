@@ -12,13 +12,15 @@ struct Note: Identifiable, Codable, Equatable {
     var done = false          // 旧版本留下的字段，现在不用；留着是为了能读旧的 notes.json
     var created = Date()
     var small = false         // 是不是小便签（用 + 开出来的、整块磨砂透明、没有雪）；false 就是雪景便签
-    var floating = false      // 小便签现在是否开在桌面上：开着时以一块磨砂透明小窗浮在最上层
+    var floating = false      // 小便签现在是否开着：开着时以一块磨砂透明小窗浮在最上层
     var fx: Double? = nil     // 浮着的小窗左上角在屏幕上的位置（x, y）；还没放过就是 nil
     var fy: Double? = nil
     var fw: Double? = nil     // 小便签被拖成的宽、高；没拖过就是 nil（宽 240，高度跟着字数变）
     var fh: Double? = nil
     var binned: Date? = nil   // 什么时候删的；没删就是 nil
     var slot: Int? = nil      // 删的时候排在第几张，放回去时用
+    var wasOnGlass: Bool? = nil    // 删的时候正显示在雪景玻璃上，放回去时用；没删就是 nil
+    var wasFloating: Bool? = nil   // 删的时候小便签正开着，放回去时用；没删就是 nil
 
     // 两块字都是空的
     var isBlank: Bool { (text + sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -40,13 +42,15 @@ extension Note {
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         created = try c.decodeIfPresent(Date.self, forKey: .created) ?? Date()
         floating = try c.decodeIfPresent(Bool.self, forKey: .floating) ?? false
-        small = try c.decodeIfPresent(Bool.self, forKey: .small) ?? floating   // 旧数据里开在桌面上的，就当作小便签
+        small = try c.decodeIfPresent(Bool.self, forKey: .small) ?? floating   // 旧数据里开着的，就当作小便签
         fx = try c.decodeIfPresent(Double.self, forKey: .fx)
         fy = try c.decodeIfPresent(Double.self, forKey: .fy)
         fw = try c.decodeIfPresent(Double.self, forKey: .fw)
         fh = try c.decodeIfPresent(Double.self, forKey: .fh)
         binned = try c.decodeIfPresent(Date.self, forKey: .binned)
         slot = try c.decodeIfPresent(Int.self, forKey: .slot)
+        wasOnGlass = try c.decodeIfPresent(Bool.self, forKey: .wasOnGlass)
+        wasFloating = try c.decodeIfPresent(Bool.self, forKey: .wasFloating)
     }
 }
 
@@ -161,22 +165,57 @@ final class Store: ObservableObject {
         NotificationCenter.default.post(name: .snowFlush, object: nil)   // 刚打的、还没存的字先存好
         guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
         var n = notes.remove(at: i)
-        if currentID == id { currentID = nil }
+        let onGlass = currentID == id
+        if onGlass { currentID = nil }
         guard !n.isBlank else { return }
         n.binned = Date()
         n.slot = i
+        n.wasOnGlass = onGlass
+        n.wasFloating = n.floating
         n.floating = false
         trash.insert(n, at: 0)
     }
 
-    // 从垃圾桶放回主页原来的位置
+    // 从垃圾桶放回主页原来的位置。删的时候开着的小便签，重新开出来；
+    // 删的时候在雪景玻璃上的便签，雪景玻璃现在空着就回到玻璃上，玻璃上已经写了别的便签就只回主页
     func restore(_ id: UUID) {
+        NotificationCenter.default.post(name: .snowFlush, object: nil)   // 玻璃上刚打的、还没存的字先存好，再看玻璃是不是空着
         guard let i = trash.firstIndex(where: { $0.id == id }) else { return }
         var n = trash.remove(at: i)
         let at = min(max(n.slot ?? 0, 0), notes.count)
         n.binned = nil
         n.slot = nil
+        let toGlass = n.wasOnGlass == true && (current?.isBlank ?? true)
+        n.floating = n.wasFloating == true
+        n.wasOnGlass = nil
+        n.wasFloating = nil
         notes.insert(n, at: at)
+        if toGlass { currentID = n.id }
+    }
+
+    // 主页上一段便签的显示顺序：雪景玻璃上那张排主便签的第一张；开着的小便签排在小便签的前面
+    func goesFirst(_ n: Note) -> Bool { n.small ? n.floating : n.id == currentID }
+    func shown(small: Bool) -> [Note] {
+        let a = notes.filter { $0.small == small && !(small && $0.isBlank) }
+        return a.filter(goesFirst) + a.filter { !goesFirst($0) }
+    }
+
+    // 主页拖动排序：把 d 挪到 t 现在的位置。
+    // t 是固定排在前面的（例如雪景玻璃上那张）而 d 不是：d 排到紧跟在它们后面的那一位
+    func reorder(_ d: UUID, over t: UUID) {
+        guard let a = notes.first(where: { $0.id == d }), let b = notes.first(where: { $0.id == t }), a.small == b.small else { return }
+        let first = goesFirst(a)
+        var peers = shown(small: a.small).filter { goesFirst($0) == first }.map(\.id)
+        let slots = notes.indices.filter { peers.contains(notes[$0].id) }   // 这几张在 notes 里占的位置，排好以后还放回这些位置
+        guard let from = peers.firstIndex(of: d) else { return }
+        let to = peers.firstIndex(of: t) ?? (first ? peers.count - 1 : 0)
+        guard from != to else { return }
+        peers.remove(at: from)
+        peers.insert(d, at: to)
+        let sorted = peers.compactMap { id in notes.first { $0.id == id } }
+        var all = notes
+        for (i, n) in zip(slots, sorted) { all[i] = n }
+        notes = all
     }
 
     // 从垃圾桶里彻底删掉
@@ -197,7 +236,7 @@ final class Store: ObservableObject {
     // 刚新建、要把光标放进去的那张小便签（小窗打开时用一次就清掉）
     var pendingFocus: UUID?
 
-    // 新建一张空白便签，直接钉到桌面上（不挂到菜单栏）
+    // 新建一张空白小便签，直接开在最前面（不挂到菜单栏）
     func newFloatingNote() {
         let id = add()
         if let i = notes.firstIndex(where: { $0.id == id }) {
@@ -220,7 +259,7 @@ final class Store: ObservableObject {
         pendingFocus = add()
     }
 
-    // 钉到桌面 / 收回
+    // 开在最前面 / 收回
     func setFloating(_ id: UUID, _ on: Bool) {
         if let i = notes.firstIndex(where: { $0.id == id }), notes[i].floating != on { notes[i].floating = on }
     }

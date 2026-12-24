@@ -69,15 +69,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // ⌥空格：在任何地方按一下，玻璃落下来、光标已经在雪里；再按一下收回去
-        // 钉在桌面上的便签：按便签里记下的状态打开，之后跟着便签的变化开 / 关
+        // 开在最前面的小便签：按便签里记下的状态打开，之后跟着便签的变化开 / 关
         floats = FloatNotesManager(store: store)
 
+        // 在任何地方按 ⌥空格：
+        // 玻璃收着 → 落下来，光标在雪上
+        // 玻璃开着、光标不在玻璃里（例如固定着玻璃、正在别的应用里）→ 光标放到雪上，不收回
+        // 玻璃开着、光标在玻璃里 → 收回去
         hotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) { [weak self] in
-            self?.toggleDrop(focusTitle: true)
+            guard let self else { return }
+            if self.drop.isShown && !self.drop.hasCaret { self.drop.focusSnow() } else { self.toggleDrop() }
         }
 
-        // 上次钉在桌面上的玻璃，打开应用时直接出现在原来的位置
+        // 上次固定在最前面的玻璃，打开应用时直接出现在原来的位置
         if drop.motion.pinned {
             DispatchQueue.main.async { self.toggleDrop() }
         }
@@ -111,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var firstClickMonitor: Any?
     var rightClickMonitor: Any?
 
-    // 雪景玻璃右键"新建小便签"：开一张空白的在桌面上，光标放进去；没固定的雪景玻璃先收回去
+    // 雪景玻璃右键"新建小便签"：开一张空白的在最前面，光标放进去；没固定的雪景玻璃先收回去
     func newSmallNote() {
         if !drop.motion.pinned { drop.retract() }
         store.newFloatingNote()
@@ -133,13 +137,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // 点一下：图标上的三粒雪往下落一点，0.18 秒后回原位；玻璃落下来或升回去。
-    func toggleDrop(focusTitle: Bool = false) {
+    func toggleDrop() {
         updateIcon(nudge: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { self.updateIcon(nudge: false) }
         if drop.isShown {
             drop.retract()
         } else if let b = item.button, let w = b.window {
-            drop.show(below: w.convertToScreen(b.convert(b.bounds, to: nil)), focusTitle: focusTitle)
+            drop.show(below: w.convertToScreen(b.convert(b.bounds, to: nil)))
         }
     }
 
@@ -286,6 +290,12 @@ final class DropController {
             self?.panel.makeFirstResponder(nil)
         }
 
+        // 接上、拔掉外接屏时：固定着的玻璃如果落到了屏幕外面，挪回来
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, self.isShown else { return }
+            self.keepOnScreen()
+        }
+
         let d = UserDefaults.standard
         if motion.pinned, d.object(forKey: "pinnedX") != nil {
             pinnedTopLeft = NSPoint(x: d.double(forKey: "pinnedX"), y: d.double(forKey: "pinnedY"))
@@ -361,12 +371,31 @@ final class DropController {
         if motion.pinned { savePosition() } else if let o = dropOffset { UserDefaults.standard.set(Double(o), forKey: "glassOffset") }
     }
 
-    func show(below rect: NSRect, focusTitle: Bool = false) {
+    // 光标在不在玻璃里（玻璃上的字、雪上的字都算）
+    var hasCaret: Bool { panel.isKeyWindow && panel.firstResponder is NSTextView }
+
+    // 玻璃已经开着：把键盘接过来，光标放到雪上
+    func focusSnow() {
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { self.motion.focusTick += 1 }
+    }
+
+    // 固定的玻璃，原来的位置已经不在任何屏幕上（例如拔掉了外接屏）：挪回现在的屏幕
+    private func keepOnScreen() {
+        guard motion.pinned, let f = panel.frame.movedOnScreen() else { return }
+        pinnedTopLeft = NSPoint(x: f.minX, y: f.maxY)
+        savePosition()
+        relayout()
+    }
+
+    func show(below rect: NSRect) {
         Store.trace("show")
         anchor = rect
         motion.pull = 0
         motion.drag = 0
         relayout()
+        keepOnScreen()
         NSApp.activate(ignoringOtherApps: true)   // 切到前台：鼠标悬停、键盘都只认这块玻璃
         panel.orderFrontRegardless()
         panel.makeKey()
@@ -382,7 +411,7 @@ final class DropController {
                     }
                 }
             }
-            if focusTitle { self.motion.focusTick += 1 }
+            self.motion.focusTick += 1   // 不管点图标还是按 ⌥空格，光标都在雪上
         }
         if !motion.pinned { addClickMonitor() }
         if mouseMonitor == nil {
@@ -414,7 +443,7 @@ final class DropController {
                         self.panel.setFrameOrigin(origin)
                         self.retract()
                     } else if abs(dx) + abs(dy) > 4 {
-                        self.togglePin()   // 拖到了别处：就钉在那里
+                        self.togglePin()   // 拖到了别处：就固定在那里
                     }
                 } else {
                     self.savePosition()
@@ -425,6 +454,10 @@ final class DropController {
         if keyMonitor == nil {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
                 guard let self else { return e }
+                // 正弹着"彻底删掉"的确认：Esc 是取消那个确认，不动玻璃
+                if NSApp.modalWindow != nil { return e }
+                // 拼音还没选定：Esc 是取消拼音，交给输入法，不动玻璃
+                if (e.window?.firstResponder as? NSTextView)?.hasMarkedText() == true { return e }
                 if e.keyCode == 53 {   // Esc：没钉住 → 直接把玻璃收回去（字已经存好）；钉住了 → 只把光标移出来
                     if !self.motion.pinned { self.retract() } else { self.motion.editing = false; self.panel.makeFirstResponder(nil) }
                     return nil

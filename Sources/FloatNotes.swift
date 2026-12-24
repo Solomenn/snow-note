@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 
-// 钉在桌面上的便签：每张 floating 为 true 的便签，各开一块浮在最上层的磨砂透明小窗。
+// 开在最前面的小便签：每张 floating 为 true 的便签，各开一块浮在最上层的磨砂透明小窗。
 // 小窗里只有一块字、一种字体，能直接改，和主页同步。
 // 按住小窗最上面那一条可以拖到任何位置；右键菜单里选"收回"，floating 变成 false，小窗关掉。
 // 右键是系统正常的菜单（拷贝、粘贴等），不做别的事。
@@ -18,6 +18,10 @@ final class FloatNotesManager {
         // 便签每变一次，对一遍：该开的开，该关的关，开着的重新量高度
         sub = store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.sync() }
+        }
+        // 接上、拔掉外接屏时：落到屏幕外面的小窗挪回来
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.keepOnScreen()
         }
         // 小窗上的鼠标：按住最上面那一条就拖动
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] e in
@@ -36,6 +40,8 @@ final class FloatNotesManager {
             return e
         }
     }
+
+    private func keepOnScreen() { windows.values.forEach { $0.keepOnScreen() } }
 
     private func sync() {
         let want = Set(store.notes.filter(\.floating).map(\.id))
@@ -113,6 +119,12 @@ final class FloatNoteWindow {
             guard let self, !self.resizing else { return }   // 拖边时位置也会变，等松手再一起记
             self.store.setFloatPosition(self.id, x: Double(self.panel.frame.minX), y: Double(self.panel.frame.maxY))
         }
+        DispatchQueue.main.async { [weak self] in self?.keepOnScreen() }   // 等这个窗口登记好再改数据
+    }
+
+    // 原来的位置已经不在任何屏幕上（例如拔掉了外接屏）：挪回现在的屏幕。挪完由上面那段"拖到新位置后"记下来
+    func keepOnScreen() {
+        if let f = panel.frame.movedOnScreen() { panel.setFrame(f, display: true) }
     }
 
     // 拖边：拖哪条边，哪条边跟着鼠标走，对面那条边不动；最上面一直不动。松手后记住

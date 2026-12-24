@@ -37,12 +37,10 @@ struct MainView: View {
             .padding(.top, 40)
             .padding(.bottom, 20)
 
-            // 两段：上面是雪景便签（雪景玻璃上显示的那张排第一），下面是小便签（开在桌面上的排前面）。
+            // 两段：上面是雪景便签（雪景玻璃上显示的那张排第一），下面是小便签（开着的排前面）。
             // 空白的小便签不显示，写了字才出现；雪景便签空着也显示（主页 + 新建的就是空的）。
-            let snowNotes = store.notes.filter { !$0.small }
-                .sorted { a, b in a.id == store.currentID && b.id != store.currentID }
-            let smallNotes = store.notes.filter { $0.small && !$0.isBlank }
-                .sorted { a, b in a.floating && !b.floating }
+            let snowNotes = store.shown(small: false)
+            let smallNotes = store.shown(small: true)
             ScrollView {
                 if store.binOpen {
                     LazyVGrid(columns: cols, alignment: .leading, spacing: 24) {
@@ -200,12 +198,8 @@ struct ReorderDrop: DropDelegate {
     @Binding var dragging: UUID?
 
     func dropEntered(info: DropInfo) {
-        guard let d = dragging, d != target,
-              let from = store.notes.firstIndex(where: { $0.id == d }),
-              let to = store.notes.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation(.easeInOut(duration: 0.2)) {
-            store.notes.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-        }
+        guard let d = dragging, d != target else { return }
+        withAnimation(.easeInOut(duration: 0.2)) { store.reorder(d, over: target) }
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
@@ -245,9 +239,9 @@ struct Reorder: ViewModifier {
     }
 }
 
-// 主页上的一张小便签：和桌面上的小便签一个样子——整块磨砂透明，没有雪；
+// 主页上的一张小便签：和开在最前面的小便签一个样子——整块磨砂透明，没有雪；
 // 只有一块字、一种字体，能直接改。
-// 开在桌面上、删除，都在右键菜单里（Menus.swift）。开在桌面上的那张，边框更亮。
+// 开在最前面、删除，都在右键菜单里（Menus.swift）。开着的那张，边框更亮。
 struct SmallTile: View {
     @Binding var note: Note
     @State private var hover = false
