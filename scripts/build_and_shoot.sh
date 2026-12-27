@@ -5,16 +5,19 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 rm -rf shots
 # 小便签的自动隐藏、图片
-edge_test() {   # 后面跟要跑的编号：7 8 是自动隐藏，9 是图片
+edge_test() {   # 后面跟要跑的编号：7 8 是自动隐藏，9 是图片，14 是两块屏幕
   pkill -x SnowNote 2>/dev/null || true
   mkdir -p shots/edge
   for part in "$@"; do
+    # 14 要两块屏幕：开一块虚拟的
+    if [ "$part" = 14 ]; then clang -fobjc-arc -framework Cocoa scripts/second_screen.m -o build/second_screen && { build/second_screen > shots/edge/second_screen.txt 2>&1 & } ; sleep 6; fi
     # 8 接着 7 的便签往下测，别的都从空白开始
     if [ "$part" != 8 ]; then rm -rf "$HOME/Library/Application Support/SnowNote"; defaults delete com.solomenn.snownote 2>/dev/null || true; fi
     ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario$part "$PWD/shots/edge" &
     PID=$!
     for i in $(seq 1 120); do kill -0 $PID 2>/dev/null || break; sleep 1; done
     kill $PID 2>/dev/null || true
+    pkill -x second_screen 2>/dev/null || true
     sleep 1
   done
 }
@@ -97,7 +100,7 @@ PID=$!
 for i in $(seq 1 250); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 
-edge_test 7 8 9
+edge_test 7 8 9 14
 
 # 便签文件坏了、同时打开两份：便签不能丢。结果写进 shots/files.txt
 {

@@ -345,17 +345,14 @@ extension AppDelegate {
                 ("05 鼠标快速路过露出来的地方：不滑出来", { if let p = strip("买牛奶") { self.move(p); usleep(60_000); self.move(mid) } }),
                 ("06 鼠标停在露出来的地方：滑出来", { if let p = strip("买牛奶") { self.move(p); slideLog("买牛奶", "出") } }),
                 ("07 鼠标移开：滑回去", { self.move(mid); usleep(900_000) }),
-                ("08 点一下字，移开；打字，移开；半路又移回来：量每次藏没藏", {
+                ("08 点一下字，移开：不藏；点桌面：藏。连着 3 次", {
                     guard let w = self.smallWindow(text: "买牛奶") else { return }
                     func at(_ what: String) { Store.trace("\(what) x=\(self.onMain { Int(w.panel.frame.minX) })") }
-                    for k in 1...5 {   // 点一下再移开，连着 5 次
+                    for k in 1...3 {
                         if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
-                        self.click(self.smallText(w)); usleep(300_000); self.move(mid); usleep(1_100_000); at("第\(k)次点完移开（应该是 1006）")
+                        self.click(self.smallText(w)); usleep(300_000); self.key(125, flags: .maskCommand); self.type("好"); self.move(mid); usleep(2_500_000); at("第\(k)次写完移开（应该是 764）")
+                        self.click(k == 2 ? self.mainBlank : NSPoint(x: 40, y: 400)); usleep(700_000); at("第\(k)次点\(k == 2 ? "主页" : "桌面")（应该是 1006）")
                     }
-                    if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
-                    self.click(self.smallText(w)); usleep(300_000); self.key(125, flags: .maskCommand); self.type("两"); self.move(mid)
-                    for _ in 0..<3 { usleep(700_000); self.type("盒") }
-                    at("鼠标在外面、一直在打字（应该是 764）"); usleep(3_000_000); at("停手以后（应该是 1006）")
                     if let p = strip("买牛奶") {
                         self.move(p); usleep(900_000); self.move(mid); usleep(650_000); self.move(p); usleep(1_000_000); at("藏的半路又移回来（应该是 764）")
                         self.move(mid); usleep(1_200_000); at("再移开（应该是 1006）")
@@ -453,6 +450,31 @@ extension AppDelegate {
                 ("11 新建一张小便签只贴图、不写字，按 Esc 收回：主页里还在", {
                     self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.key(9, flags: .maskCommand); usleep(700_000); self.key(53)
                 }),
+            ]
+        } else if part == 14 {
+            // 两块屏幕：便签藏在两块屏幕相接的那条边上
+            func both(_ n: String) {
+                let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                p.arguments = ["-x", "\(dir)/two_\(n)_a.png", "\(dir)/two_\(n)_b.png"]; try? p.run(); p.waitUntilExit()
+            }
+            func at(_ t: String, _ what: String) { if let w = self.smallWindow(text: t) { Store.trace("\(what) \(self.onMain { w.panel.frame.integral })") } }
+            let a = onMain { NSScreen.screens[0].frame }, b = onMain { NSScreen.screens.count > 1 ? NSScreen.screens[1].frame : .zero }
+            Store.trace("屏幕 \(onMain { NSScreen.screens.map(\.frame) })")
+            let line = b.minX > a.minX ? b.minX : a.minX     // 两块屏幕相接的那条线
+            let inA: CGFloat = b.minX > a.minX ? -1 : 1      // 第一块屏幕在线的哪边
+            let y = max(a.minY, b.minY) + 420
+            func run(_ t: String, _ side: CGFloat, _ start: NSPoint) {   // side：便签在线的哪边
+                self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type(t); usleep(500_000)
+                guard let w = self.smallWindow(text: t) else { return }
+                self.drag(self.smallHeader(w), start, slow: true); usleep(500_000); at(t, "\(t) 拖好")
+                self.pick(self.smallText(w), "自动隐藏"); usleep(800_000); at(t, "\(t) 藏好"); both("\(t)1")
+                self.move(NSPoint(x: line + side * 4, y: self.onMain { w.panel.frame.midY })); usleep(900_000); at(t, "\(t) 滑出来"); both("\(t)2")
+                self.move(NSPoint(x: line - side * 60, y: y)); usleep(1_200_000); at(t, "\(t) 鼠标去了另一块屏幕")
+            }
+            steps = [
+                ("01 打开主页", { self.key(53); usleep(700_000); DispatchQueue.main.sync { self.showMain() } }),
+                ("02 第一块屏幕上的便签", { run("一", inA, NSPoint(x: line + inA * 230 - 100, y: y)) }),
+                ("03 第二块屏幕上的便签", { run("二", -inA, NSPoint(x: line - inA * 230 - 100, y: y + 150)) }),
             ]
         } else if part == 13 {
             // 环境变量 WORD 是这次写的字，LIVE 是写完再开多少秒才退出
@@ -553,7 +575,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || (6...9).contains(part) { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || (6...9).contains(part) || part == 14 { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样

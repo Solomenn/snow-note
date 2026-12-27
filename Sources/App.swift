@@ -196,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--scenario3"), i + 1 < args.count { runScenario(part: 3, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario6"), i + 1 < args.count { runScenario(part: 6, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario7"), i + 1 < args.count { runScenario(part: 7, dir: args[i + 1]) }
+        if let i = args.firstIndex(of: "--scenario14"), i + 1 < args.count { runScenario(part: 14, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario9"), i + 1 < args.count { runScenario(part: 9, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario8"), i + 1 < args.count { runScenario(part: 8, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario13"), i + 1 < args.count { runScenario(part: 13, dir: args[i + 1]) }
