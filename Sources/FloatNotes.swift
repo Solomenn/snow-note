@@ -483,8 +483,15 @@ struct FloatNoteView: View {
                 .focused($focus, equals: .snow)
             if !pics.isEmpty {
                 // 图片在字的下面。放不下时在这一块里滚动
-                ScrollView(.vertical, showsIndicators: false) {
-                    PicStack(names: pics, width: dims.w - 20, spot: "floatpic.\(id).")
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        PicStack(names: pics, width: dims.w - 20, spot: "floatpic.\(id).")
+                    }
+                    // 新贴了一张：滚到它那里。等便签的高度先变好
+                    .onChange(of: pics) { old, now in
+                        guard now.count > old.count, let last = now.last else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last, anchor: .bottom) } }
+                    }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: dims.h == nil ? min(picsHeight, Pics.most) : nil)
