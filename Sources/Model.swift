@@ -22,9 +22,10 @@ struct Note: Identifiable, Codable, Equatable {
     var wasOnGlass: Bool? = nil    // 删的时候正显示在雪景玻璃上，放回去时用；没删就是 nil
     var wasFloating: Bool? = nil   // 删的时候小便签正开着，放回去时用；没删就是 nil
     var tucked: Bool?        // 小便签开了自动隐藏
+    var pics: [String]?      // 小便签里的图片：文件名，先贴的在前；没有就是 nil
 
-    // 两块字都是空的
-    var isBlank: Bool { (text + sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    // 两块字都是空的，也没有图片
+    var isBlank: Bool { (pics ?? []).isEmpty && (text + sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var title: String {
         text.components(separatedBy: "\n").first ?? ""
@@ -52,6 +53,7 @@ extension Note {
         slot = try c.decodeIfPresent(Int.self, forKey: .slot)
         wasOnGlass = try c.decodeIfPresent(Bool.self, forKey: .wasOnGlass)
         tucked = try c.decodeIfPresent(Bool.self, forKey: .tucked)
+        pics = try c.decodeIfPresent([String].self, forKey: .pics)
         wasFloating = try c.decodeIfPresent(Bool.self, forKey: .wasFloating)
     }
 }
@@ -117,6 +119,7 @@ final class Store: ObservableObject {
             }
             currentID = notes.contains { $0.id == s.currentID } ? s.currentID : nil
         }
+        if trouble == nil { Pics.clean(keeping: Set((notes + trash).flatMap { $0.pics ?? [] })) }
         if trouble != nil { saveNow() }   // 坏文件已经挪开，马上把备份里的便签存成新的 notes.json
     }
 
@@ -203,6 +206,39 @@ final class Store: ObservableObject {
     // 刚删掉的几张，最后删的在最后面：按 ⌘Z 时从最后一张开始放回去。接着打了别的字就清空，⌘Z 又变回撤销打字
     var undoDeletes: [UUID] = []
 
+    // 刚贴进来、刚删掉的图片怎么变回去：马上按 ⌘Z 时用。接着按了别的键就清空，⌘Z 又变回撤销打字
+    var undoPics: [() -> Void] = []
+
+    // 往小便签里加图片，排在最下面
+    func addPics(_ id: UUID, _ names: [String]) {
+        setPics(id, (notes.first { $0.id == id }?.pics ?? []) + names)
+    }
+
+    func removePic(_ id: UUID, _ name: String) {
+        setPics(id, (notes.first { $0.id == id }?.pics ?? []).filter { $0 != name })
+    }
+
+    // 高度被拖过的小便签：图片多了多高，便签就跟着高多少，免得图片看不见；图片少了就矮回来
+    private func setPics(_ id: UUID, _ new: [String]) {
+        guard let i = notes.firstIndex(where: { $0.id == id }) else { return }
+        let old = (notes[i].pics, notes[i].fh)
+        let w = CGFloat(notes[i].fw ?? 240) - 20
+        var n = notes[i]
+        n.pics = new.isEmpty ? nil : new
+        if let h = n.fh {
+            let grow = min(Pics.height(new, width: w), Pics.most) - min(Pics.height(old.0 ?? [], width: w), Pics.most)
+            n.fh = min(max(h + Double(grow), 63), 900)
+        }
+        notes[i] = n
+        undoDeletes = []
+        undoPics.append { [weak self] in
+            guard let self, let i = self.notes.firstIndex(where: { $0.id == id }) else { return }
+            var n = self.notes[i]
+            (n.pics, n.fh) = old
+            self.notes[i] = n
+        }
+    }
+
     // 删一张：写了字的放进 trash（主页右键"最近删除"），能放回去；一个字都没有的直接没了
     func delete(_ id: UUID) {
         NotificationCenter.default.post(name: .snowFlush, object: nil)   // 刚打的、还没存的字先存好
@@ -218,6 +254,7 @@ final class Store: ObservableObject {
         n.floating = false
         trash.insert(n, at: 0)
         undoDeletes.append(id)
+        undoPics = []
     }
 
     // 从垃圾桶放回主页原来的位置。删的时候开着的小便签，重新开出来；

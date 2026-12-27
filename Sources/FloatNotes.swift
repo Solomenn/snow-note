@@ -90,6 +90,7 @@ final class FloatSize: ObservableObject {
 final class FloatNoteWindow {
     private let dims: FloatSize
     private var resizing = false
+    private var picCount = 0   // 上次量高度时有几张图片
     let id: UUID
     let store: Store
     let panel: KeyPanel
@@ -114,6 +115,7 @@ final class FloatNoteWindow {
         self.store = store
         self.id = id
         dims = FloatSize(store.notes.first { $0.id == id })
+        picCount = store.notes.first { $0.id == id }?.pics?.count ?? 0
         panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120),
                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -232,8 +234,8 @@ final class FloatNoteWindow {
     func resize(_ edge: ResizeEdge, _ down: NSEvent) {
         if edge.bottom && down.clickCount == 2 {
             dims.h = nil
-            relayout()
             store.setFloatFrame(id, w: Double(dims.w), h: nil, x: Double(panel.frame.minX), y: Double(panel.frame.maxY))
+            relayout()
             return
         }
         resizing = true
@@ -257,11 +259,21 @@ final class FloatNoteWindow {
     // 字变多变少时，左上角不动，高度跟着变
     func relayout() {
         if sliding { return }   // 正在滑：滑完会再量一次
+        let n = store.notes.first { $0.id == id }
+        let more = (n?.pics?.count ?? 0) > picCount   // 刚贴了图片
+        picCount = n?.pics?.count ?? 0
+        if !resizing, let n {   // 贴图片、删图片会改便签的高
+            let h = n.fh.map { CGFloat($0) }
+            if dims.h != h { dims.h = h }
+        }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         let top = panel.frame.maxY
         if abs(size.height - panel.frame.height) > 0.5 || abs(size.width - panel.frame.width) > 0.5 {
-            panel.setFrame(NSRect(x: panel.frame.minX, y: top - size.height, width: size.width, height: size.height), display: true)
+            var y = top - size.height
+            // 刚贴了图片、下面伸到屏幕外了：整张往上挪，让图片看得见
+            if more, !hidden, let v = panel.screen?.visibleFrame, y < v.minY { y = min(v.minY, v.maxY - size.height) }
+            panel.setFrame(NSRect(x: panel.frame.minX, y: y, width: size.width, height: size.height), display: true)
         }
     }
 
@@ -465,10 +477,21 @@ struct FloatNoteView: View {
             // 最上面空着的一条：按住拖动。收回在右键菜单里
             Color.clear.frame(height: FloatNoteView.handle + 4).contentShape(Rectangle()).modifier(GrabCursor())
             FreeText(text: $snow, font: .system(size: 14), color: .white.opacity(0.92),
-                     lineHeight: 19, measure: .systemFont(ofSize: 14), width: dims.w - 20, minLines: 1, maxLines: 14,
-                     fill: dims.h != nil)
+                     lineHeight: 19, measure: .systemFont(ofSize: 14), width: dims.w - 20, minLines: 1, maxLines: textLines,
+                     fill: dims.h != nil && pics.isEmpty)
                 .spot("floattext.\(id)")
                 .focused($focus, equals: .snow)
+            if !pics.isEmpty {
+                // 图片在字的下面。放不下时在这一块里滚动
+                ScrollView(.vertical, showsIndicators: false) {
+                    PicStack(names: pics, width: dims.w - 20, spot: "floatpic.\(id).")
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: dims.h == nil ? min(picsHeight, Pics.most) : nil)
+                .frame(maxHeight: dims.h == nil ? nil : .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .spot("floatpics.\(id)")
+            }
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 12)
@@ -506,6 +529,16 @@ struct FloatNoteView: View {
             guard let n, pending == nil else { return }   // 这里没有还没存的字时，把新字拿过来
             if n.text != snow { snow = n.text }
         }
+    }
+
+    private var pics: [String] { store.notes.first { $0.id == id }?.pics ?? [] }
+    private var picsHeight: CGFloat { max(0, Pics.height(pics, width: dims.w - 20) - Pics.gap) }
+
+    // 字最多显示几行。高度拖过、又有图片时：先给图片留地方（最多留六成），剩下的给字，至少一行
+    private var textLines: Int {
+        guard let h = dims.h, !pics.isEmpty else { return 14 }
+        let room = h - 48
+        return max(1, min(14, Int((room - min(picsHeight, room * 0.6)) / 19)))
     }
 
     private func commitSoon() {

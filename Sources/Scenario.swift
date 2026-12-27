@@ -392,6 +392,57 @@ extension AppDelegate {
                     self.move(self.onMain { NSPoint(x: NSScreen.main!.frame.midX, y: NSScreen.main!.frame.midY) }); usleep(1_200_000); self.key(53); usleep(500_000)
                 }),
             ]
+        } else if part == 9 {
+            // 小便签里的图片
+            func put(_ w: Int, _ h: Int, _ c: NSColor, text: String? = nil) {   // 往剪贴板里放一张带对角线的图片
+                self.onMain {
+                    let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                    NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
+                    c.setFill(); NSRect(x: 0, y: 0, width: w, height: h).fill()
+                    NSColor.white.setStroke(); let b = NSBezierPath(); b.lineWidth = 8; b.move(to: .zero); b.line(to: NSPoint(x: w, y: h)); b.stroke()
+                    NSGraphicsContext.restoreGraphicsState()
+                    let pb = NSPasteboard.general; pb.clearContents()
+                    pb.setData(r.representation(using: .png, properties: [:])!, forType: .png)
+                    if let text { pb.setString(text, forType: .string) }
+                }
+            }
+            func pic(_ i: Int, _ where_: String) -> NSPoint? {
+                self.onMain {
+                    guard let n = self.store.notes.first(where: { ($0.pics?.count ?? 0) > i }), let r = Spots.rects["\(where_).\(n.id).\(n.pics![i])"] else { return nil }
+                    guard let w = where_ == "tilepic" ? self.mainWindow : self.floats?.windows[n.id]?.panel else { return nil }
+                    return NSPoint(x: w.frame.minX + r.midX, y: w.frame.maxY - r.midY)
+                }
+            }
+            steps = [
+                ("01 新建小便签写「看图」，剪贴板放 800x500 的图，按 ⌘V", {
+                    self.key(53); usleep(700_000); DispatchQueue.main.sync { self.showMain() }; usleep(700_000)
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("看图"); usleep(500_000)
+                    put(800, 500, .systemBlue); self.key(9, flags: .maskCommand)
+                }),
+                ("02 接着打字，字还在进便签", { self.type("一二"); usleep(500_000) }),
+                ("03 再按 ⌘V 贴一张小图，马上按 ⌘Z：应该只剩 1 张", { put(60, 40, .systemRed); self.key(9, flags: .maskCommand); usleep(700_000); self.shoot2(dir: dir, name: "03a"); self.key(6, flags: .maskCommand) }),
+                ("04 剪贴板里有图也有字：贴的是字「表格」", { put(60, 40, .systemRed, text: "表格"); self.key(9, flags: .maskCommand); usleep(500_000) }),
+                ("05 右键图片，看菜单；选拷贝图片", {
+                    self.onMain { NSPasteboard.general.clearContents() }
+                    guard let p = pic(0, "floatpic") else { Store.trace("没找到图片的位置"); return }
+                    self.rightClick(p); usleep(700_000); self.shoot2(dir: dir, name: "05a"); self.key(53); usleep(300_000)
+                    self.pick(p, "拷贝图片"); usleep(400_000)
+                    let s = self.onMain { NSPasteboard.general.data(forType: .png).flatMap { NSBitmapImageRep(data: $0) }.map { "\($0.pixelsWide)x\($0.pixelsHigh)" } ?? "没有" }
+                    Store.trace("拷贝出来的图片 \(s)（应该是 800x500）")
+                }),
+                ("06 字上右键选粘贴，把刚拷贝的图片贴进来：2 张", { if let w = self.smallWindow(text: "看图") { self.pick(self.smallText(w), "粘贴") } }),
+                ("07 拖矮便签，看字和图片", { if let w = self.smallWindow(text: "看图") { let b = self.smallBottom(w); self.drag(b, NSPoint(x: b.x, y: b.y + 120)) } }),
+                ("08 高度拖过以后再贴一张：便签变高，图片看得见", { if let w = self.smallWindow(text: "看图") { self.click(self.smallText(w)); put(300, 300, .systemGreen); self.key(9, flags: .maskCommand) } }),
+                ("09 主页里右键第一张图，删除图片：2 张；便签放到最左边好看清", {
+                    if let w = self.smallWindow(text: "看图") { let h = self.smallHeader(w); self.drag(h, NSPoint(x: 700, y: 690)) }; usleep(500_000)
+                    self.click(self.mainBlank); usleep(400_000)
+                    if let p = pic(0, "tilepic") { self.pick(p, "删除图片") } else { Store.trace("主页没找到图片的位置") }
+                }),
+                ("10 雪景玻璃里按 ⌘V：不进去图片", { self.click(self.menuIcon); usleep(900_000); self.click(self.snowPoint); self.key(9, flags: .maskCommand); usleep(500_000); self.key(53) }),
+                ("11 新建一张小便签只贴图、不写字，按 Esc 收回：主页里还在", {
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.key(9, flags: .maskCommand); usleep(700_000); self.key(53)
+                }),
+            ]
         } else if part == 13 {
             // 环境变量 WORD 是这次写的字，LIVE 是写完再开多少秒才退出
             let env = ProcessInfo.processInfo.environment
@@ -491,7 +542,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || (6...8).contains(part) { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || (6...9).contains(part) { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样
@@ -538,7 +589,7 @@ extension AppDelegate {
             let cur = n.id == store.currentID ? " [挂在雪景玻璃上]" : ""
             let fl = n.floating ? " [开在最前面]" : ""
             let one = { (s: String) in s.replacingOccurrences(of: "\n", with: "⏎") }
-            lines.append("  No.\(n.seq) \(tag)\(cur)\(fl) 雪/字=「\(one(n.text))」 玻璃=「\(one(n.sky))」")
+            lines.append("  No.\(n.seq) \(tag)\(cur)\(fl) 图片=\(n.pics?.count ?? 0) 雪/字=「\(one(n.text))」 玻璃=「\(one(n.sky))」")
         }
         for w in floats?.windows.values.map({ $0 }) ?? [] {
             lines.append("  小窗 \(w.panel.frame.integral) 可见=\(w.panel.isVisible)")

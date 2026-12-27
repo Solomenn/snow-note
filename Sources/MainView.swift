@@ -280,6 +280,7 @@ struct SmallTile: View {
                     Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
                 })
                 .focused($focus, equals: .snow)
+            if let pics = note.pics { PicStack(names: pics, width: width, spot: "tilepic.\(note.id).") }
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 12)
@@ -330,6 +331,13 @@ struct BinTile: View {
                 .padding(.horizontal, 15)
                 .padding(.top, 20)
                 .padding(.bottom, 14)
+            if let pics = note.pics {
+                GeometryReader { g in PicStack(names: pics, width: g.size.width, spot: "binpic.\(note.id).") }
+                    .frame(height: min(180, Pics.height(pics, width: 200)))
+                    .clipped()
+                    .padding(.horizontal, 15)
+                    .padding(.bottom, 14)
+            }
             if !note.small {
                 words(note.text, Fonts.round(14, .medium), Palette.snowInk)
                     .padding(.horizontal, 15)

@@ -110,8 +110,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 刚删完便签按 ⌘Z：放回来（连着删了几张，就一张一张放回来）。
         // 删完又按了别的键（Esc 除外）：⌘Z 变回撤销打字
         undoMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, NSApp.modalWindow == nil, let last = self.store.undoDeletes.last else { return e }
+            guard let self, NSApp.modalWindow == nil else { return e }
             let mods = e.modifierFlags.intersection([.command, .shift, .option, .control])
+            // 在小便签里按 ⌘V，剪贴板里是图片：放进这张小便签
+            if mods == .command, e.charactersIgnoringModifiers == "v", !e.isARepeat, self.pastePicture(in: e.window) { return nil }
+            // 刚贴、刚删图片就按 ⌘Z：变回去
+            if mods == .command, e.charactersIgnoringModifiers == "z", let back = self.store.undoPics.popLast() { back(); return nil }
+            if e.keyCode != 53 { self.store.undoPics = [] }
+            guard let last = self.store.undoDeletes.last else { return e }
             if mods == .command && e.charactersIgnoringModifiers == "z" {
                 withAnimation(.easeInOut(duration: 0.25)) { self.store.restore(last) }
                 return nil
@@ -190,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--scenario3"), i + 1 < args.count { runScenario(part: 3, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario6"), i + 1 < args.count { runScenario(part: 6, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario7"), i + 1 < args.count { runScenario(part: 7, dir: args[i + 1]) }
+        if let i = args.firstIndex(of: "--scenario9"), i + 1 < args.count { runScenario(part: 9, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario8"), i + 1 < args.count { runScenario(part: 8, dir: args[i + 1]) }
         if let i = args.firstIndex(of: "--scenario13"), i + 1 < args.count { runScenario(part: 13, dir: args[i + 1]) }
         if args.contains("--film") { FX.force = true; runScenario(part: 5, dir: "/tmp/film") }

@@ -4,13 +4,13 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 rm -rf shots
-# 小便签自动隐藏，再重新打开应用
-edge_test() {
+# 小便签的自动隐藏、图片
+edge_test() {   # 后面跟要跑的编号：7 8 是自动隐藏，9 是图片
   pkill -x SnowNote 2>/dev/null || true
-  rm -rf "$HOME/Library/Application Support/SnowNote"
-  defaults delete com.solomenn.snownote 2>/dev/null || true
   mkdir -p shots/edge
-  for part in 7 8; do
+  for part in "$@"; do
+    # 8 接着 7 的便签往下测，别的都从空白开始
+    if [ "$part" != 8 ]; then rm -rf "$HOME/Library/Application Support/SnowNote"; defaults delete com.solomenn.snownote 2>/dev/null || true; fi
     ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario$part "$PWD/shots/edge" &
     PID=$!
     for i in $(seq 1 120); do kill -0 $PID 2>/dev/null || break; sleep 1; done
@@ -20,9 +20,10 @@ edge_test() {
 }
 
 ./build.sh || exit 1
-# 提交说明里写了 [快测]：只测自动隐藏这一项，一两分钟；不写就全部测一遍，十几分钟
-if git log -1 --format=%s | grep -qF '[快测]'; then
-  edge_test
+# 提交说明里写了 [快测 9] 这样的编号：只测这几项，一两分钟；不写就全部测一遍，十几分钟
+QUICK=$(git log -1 --format=%s | sed -n 's/.*\[快测 \([0-9 ]*\)\].*/\1/p')
+if [ -n "$QUICK" ]; then
+  edge_test $QUICK
   exit 0
 fi
 ./build/SnowNote.app/Contents/MacOS/SnowNote --snapshot shots || exit 2
@@ -96,7 +97,7 @@ PID=$!
 for i in $(seq 1 250); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 
-edge_test
+edge_test 7 8 9
 
 # 便签文件坏了、同时打开两份：便签不能丢。结果写进 shots/files.txt
 {

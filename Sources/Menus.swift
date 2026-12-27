@@ -92,9 +92,12 @@ extension AppDelegate {
                 if !m.items.isEmpty { m.addItem(.separator()) }
                 let picked = tv.selectedRange().length > 0
                 for (title, icon, on, act) in [
-                    ("剪切", "scissors", picked, { self.store.undoDeletes = []; tv.cut(nil) }),
+                    ("剪切", "scissors", picked, { self.store.undoDeletes = []; self.store.undoPics = []; tv.cut(nil) }),
                     ("拷贝", "doc.on.doc", picked, { tv.copy(nil) }),
-                    ("粘贴", "doc.on.clipboard", NSPasteboard.general.string(forType: .string) != nil, { self.store.undoDeletes = []; tv.pasteAsPlainText(nil) }),
+                    ("粘贴", "doc.on.clipboard", NSPasteboard.general.string(forType: .string) != nil || (Pics.onClipboard && self.smallNoteWithKeys(w) != nil), {
+                        if self.pastePicture(in: w) { return }
+                        self.store.undoDeletes = []; self.store.undoPics = []; tv.pasteAsPlainText(nil)
+                    }),
                     ("全选", "character.textbox", !tv.string.isEmpty, { tv.selectAll(nil) }),
                 ] as [(String, String, Bool, () -> Void)] {
                     let item = ActionItem(title, icon, act)
@@ -114,6 +117,12 @@ extension AppDelegate {
 
     private func menu(for w: NSWindow, at p: NSPoint) -> NSMenu? {
         let m = NSMenu()
+        // 点在小便签的图片上：最上面多两项
+        if let pic = picture(in: w, at: p) {
+            m.addItem(ActionItem("拷贝图片", "photo.on.rectangle") { Pics.copy(pic.name) })
+            m.addItem(ActionItem("删除图片", "trash") { self.store.removePic(pic.note, pic.name) })
+            m.addItem(.separator())
+        }
         if w === drop.panel {
             m.addItem(ActionItem("新建主便签", "snowflake") { self.newSnowOnGlass() })
             m.addItem(ActionItem("新建小便签", "macwindow") { self.newSmallNote() })
