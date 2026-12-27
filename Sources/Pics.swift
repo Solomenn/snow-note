@@ -154,7 +154,7 @@ extension AppDelegate {
         guard Pics.onClipboard, let id = smallNoteWithKeys(w) else { return false }
         let names = Pics.saveClipboard()
         guard !names.isEmpty else { return false }
-        floats?.windows[id]?.writing = true
+        floats?.windows[id]?.lastKey = Date()
         store.addPics(id, names)
         return true
     }

@@ -345,11 +345,22 @@ extension AppDelegate {
                 ("05 鼠标快速路过露出来的地方：不滑出来", { if let p = strip("买牛奶") { self.move(p); usleep(60_000); self.move(mid) } }),
                 ("06 鼠标停在露出来的地方：滑出来", { if let p = strip("买牛奶") { self.move(p); slideLog("买牛奶", "出") } }),
                 ("07 鼠标移开：滑回去", { self.move(mid); usleep(900_000) }),
-                ("08 滑出来，点进去写字，鼠标移开两秒：还在", {
+                ("08 点一下字，移开；打字，移开；半路又移回来：量每次藏没藏", {
+                    guard let w = self.smallWindow(text: "买牛奶") else { return }
+                    func at(_ what: String) { Store.trace("\(what) x=\(self.onMain { Int(w.panel.frame.minX) })") }
+                    for k in 1...5 {   // 点一下再移开，连着 5 次
+                        if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
+                        self.click(self.smallText(w)); usleep(300_000); self.move(mid); usleep(1_100_000); at("第\(k)次点完移开（应该是 1006）")
+                    }
                     if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
-                    if let w = self.smallWindow(text: "买牛奶") { self.click(self.smallText(w)); usleep(300_000); self.key(125, flags: .maskCommand); self.type("两盒"); self.move(mid); usleep(2_000_000) }
+                    self.click(self.smallText(w)); usleep(300_000); self.key(125, flags: .maskCommand); self.type("两"); self.move(mid)
+                    for _ in 0..<3 { usleep(700_000); self.type("盒") }
+                    at("鼠标在外面、一直在打字（应该是 764）"); usleep(3_000_000); at("停手以后（应该是 1006）")
+                    if let p = strip("买牛奶") {
+                        self.move(p); usleep(900_000); self.move(mid); usleep(650_000); self.move(p); usleep(1_000_000); at("藏的半路又移回来（应该是 764）")
+                        self.move(mid); usleep(1_200_000); at("再移开（应该是 1006）")
+                    }
                 }),
-                ("09 点主页空白：滑回去", { self.click(self.mainBlank); usleep(1_200_000) }),
                 ("10 再开一张「第二张」，拖到同样高度，也自动隐藏：两条边不叠在一起", {
                     self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("第二张"); usleep(500_000)
                     guard let a = self.smallWindow(text: "买牛奶"), let w = self.smallWindow(text: "第二张") else { return }
