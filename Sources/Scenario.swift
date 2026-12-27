@@ -481,7 +481,7 @@ extension AppDelegate {
         }
         var i = 0
         func next() {
-            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || part == 6 { NSApp.terminate(nil) }; return }
+            guard i < steps.count else { if part == 2 || part == 4 || part == 5 || (6...8).contains(part) { NSApp.terminate(nil) }; return }
             let (name, act) = steps[i]
             i += 1
             // 步骤在后台线程里发鼠标键盘事件、等待；主线程照常处理事件，和真人用的时候一样

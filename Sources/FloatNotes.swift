@@ -400,11 +400,17 @@ final class FloatNoteWindow {
         let f = s.frame, v = s.visibleFrame
 
         func fit(_ y: CGFloat) -> CGFloat { min(max(y, v.minY), v.maxY - size.height) }
-        let taken = siblings().filter(\.autoHide).compactMap(\.slot).filter { $0.screen == f && $0.left == left }.map(\.shown)
-        func clear(_ y: CGFloat) -> Bool { !taken.contains { y < $0.maxY - 14.5 && $0.minY + 14.5 < y + size.height } }
+        let taken: [NSRect] = siblings().filter(\.autoHide).compactMap { $0.slot }.filter { $0.screen == f && $0.left == left }.map { $0.shown }
+        let h = size.height
+        func clear(_ y: CGFloat) -> Bool {
+            !taken.contains { (o: NSRect) -> Bool in y < o.maxY - 14.5 && o.minY + 14.5 < y + h }
+        }
         let y0 = fit(r.minY)
-        let tries = [y0] + taken.flatMap { [$0.maxY - 14, $0.minY - size.height + 14] }
-            .filter { fit($0) == $0 }.sorted { abs($0 - y0) < abs($1 - y0) }
+        var beside: [CGFloat] = []   // 紧挨着别的便签的上面、下面
+        for o in taken { beside.append(o.maxY - 14); beside.append(o.minY - h + 14) }
+        beside = beside.filter { (y: CGFloat) -> Bool in fit(y) == y }
+        beside.sort { (a: CGFloat, b: CGFloat) -> Bool in abs(a - y0) < abs(b - y0) }
+        let tries: [CGFloat] = [y0] + beside
         let y = tries.first(where: clear) ?? y0
         return (f, left, NSRect(x: left ? f.minX : f.maxX - size.width, y: y, width: size.width, height: size.height))
     }
@@ -420,8 +426,8 @@ final class FloatNoteWindow {
 // 鼠标移到窗口上时告诉便签
 final class EdgeSensor: NSObject {
     var enter: () -> Void = {}
-    @objc func mouseEntered(with e: NSEvent) { enter() }
-    @objc func mouseExited(with e: NSEvent) {}
+    @objc(mouseEntered:) func mouseEntered(with e: NSEvent) { enter() }
+    @objc(mouseExited:) func mouseExited(with e: NSEvent) {}
 }
 
 // 小窗的样子：整块磨砂透明玻璃，没有雪景；最上面一条空白是拖动用的。
