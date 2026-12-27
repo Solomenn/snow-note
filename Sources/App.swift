@@ -412,7 +412,8 @@ final class HomeWindow: NSWindow {
 final class KeyPanel: NSPanel {
     var onClose: (() -> Void)?   // 按 ⌘W 时做什么：收回
     private let undoGuard = UndoGuard()
-    override var canBecomeKey: Bool { true }
+    var takesKeys = true        // 小便签自动隐藏、藏着的时候是 false：键盘不会进到看不见的便签里
+    override var canBecomeKey: Bool { takesKeys }
 
     override func makeFirstResponder(_ r: NSResponder?) -> Bool {
         let old = firstResponder

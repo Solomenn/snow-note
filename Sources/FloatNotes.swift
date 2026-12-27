@@ -95,7 +95,9 @@ final class FloatNoteWindow {
 
     // 自动隐藏（右键菜单里开、关）
     var siblings: () -> [FloatNoteWindow] = { [] }       // 其他开着的小便签
-    private(set) var hidden = false                      // 现在是不是藏着、只露一条边
+    private(set) var hidden = false {                    // 现在是不是藏着、只露一条边
+        didSet { panel.takesKeys = !hidden }
+    }
     private var sliding = false                          // 正在滑进、滑出
     private var slides = 0                               // 滑过几次：上一次没滑完又滑了，上一次的收尾就不做
     private var slot: (screen: NSRect, left: Bool, shown: NSRect)?   // 贴着哪块屏幕的哪条边、滑出来时在哪里

@@ -381,6 +381,9 @@ extension AppDelegate {
                 ("82 鼠标停到左边那条上：滑出来", {
                     if let w = self.smallWindow(text: "第二张") { self.move(self.onMain { NSPoint(x: NSScreen.main!.frame.minX + 2, y: w.panel.frame.midY) }); usleep(900_000) }
                 }),
+                ("83 鼠标移开：滑回去；按 Esc：两张都还在", {
+                    self.move(self.onMain { NSPoint(x: NSScreen.main!.frame.midX, y: NSScreen.main!.frame.midY) }); usleep(1_200_000); self.key(53); usleep(500_000)
+                }),
             ]
         } else if part == 13 {
             // 环境变量 WORD 是这次写的字，LIVE 是写完再开多少秒才退出
