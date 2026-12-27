@@ -320,6 +320,68 @@ extension AppDelegate {
                 }),
                 ("86 接着写到 32 个汉字：应该是 6 行高，最后一行看得见", { self.type("一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二") }),
             ]
+        } else if part == 7 {
+            // 小便签的自动隐藏。每一步都量窗口位置，写进 trace7.txt
+            let mid = onMain { NSPoint(x: NSScreen.main!.frame.midX, y: NSScreen.main!.frame.midY + 40) }
+            func slideLog(_ t: String, _ name: String) {   // 连着量 12 次位置，每次隔 40 毫秒
+                for _ in 0..<12 { if let w = self.smallWindow(text: t) { Store.trace("滑动\(name) x=\(self.onMain { Int(w.panel.frame.minX) })") }; usleep(40_000) }
+            }
+            func strip(_ t: String) -> NSPoint? {
+                self.smallWindow(text: t).map { w in self.onMain {
+                    let s = NSScreen.main!.frame, f = w.panel.frame
+                    return NSPoint(x: f.midX < s.midX ? s.minX + 3 : s.maxX - 3, y: f.midY)
+                } }
+            }
+            steps = [
+                ("01 收回玻璃，打开主页，新建小便签写「买牛奶」，拖到右边", {
+                    self.key(53); usleep(700_000)
+                    DispatchQueue.main.sync { self.showMain() }; usleep(700_000)
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("买牛奶"); usleep(500_000)
+                    if let w = self.smallWindow(text: "买牛奶") { let h = self.smallHeader(w); self.drag(h, NSPoint(x: mid.x + 200, y: h.y)) }
+                }),
+                ("02 在它上面右键，看菜单", { if let w = self.smallWindow(text: "买牛奶") { self.rightClick(self.smallText(w)); usleep(700_000); self.shoot2(dir: dir, name: "02a"); self.key(53) } }),
+                ("03 选自动隐藏：马上滑到右边，只露一条", { if let w = self.smallWindow(text: "买牛奶") { self.pick(self.smallText(w), "自动隐藏"); slideLog("买牛奶", "藏") } }),
+                ("04 藏着时打字「不该出现」，不能进便签", { self.move(mid); self.type("不该出现") }),
+                ("05 鼠标快速路过露出来的地方：不滑出来", { if let p = strip("买牛奶") { self.move(p); usleep(60_000); self.move(mid) } }),
+                ("06 鼠标停在露出来的地方：滑出来", { if let p = strip("买牛奶") { self.move(p); slideLog("买牛奶", "出") } }),
+                ("07 鼠标移开：滑回去", { self.move(mid); usleep(900_000) }),
+                ("08 滑出来，点进去写字，鼠标移开两秒：还在", {
+                    if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
+                    if let w = self.smallWindow(text: "买牛奶") { self.click(self.smallText(w)); usleep(300_000); self.key(125, flags: .maskCommand); self.type("两盒"); self.move(mid); usleep(2_000_000) }
+                }),
+                ("09 点主页空白：滑回去", { self.click(self.mainBlank); usleep(1_200_000) }),
+                ("10 再开一张「第二张」，拖到同样高度，也自动隐藏：两条边不叠在一起", {
+                    self.pick(self.mainBlank, "新建小便签"); usleep(1_000_000); self.type("第二张"); usleep(500_000)
+                    guard let a = self.smallWindow(text: "买牛奶"), let w = self.smallWindow(text: "第二张") else { return }
+                    self.drag(self.smallHeader(w), NSPoint(x: mid.x + 150, y: self.smallHeader(a).y)); usleep(400_000)
+                    self.pick(self.smallText(w), "自动隐藏"); usleep(600_000); self.move(mid)
+                }),
+                ("11 第二张滑出来，拖到屏幕左半边，鼠标移开：藏到左边", {
+                    if let p = strip("第二张") { self.move(p); usleep(900_000) }
+                    if let w = self.smallWindow(text: "第二张") { let h = self.smallHeader(w); self.drag(h, NSPoint(x: 150, y: h.y - 60)) }
+                    self.move(mid); usleep(1_300_000)
+                }),
+                ("12 第一张滑出来，右键取消自动隐藏，鼠标移开：一直在", {
+                    if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
+                    if let w = self.smallWindow(text: "买牛奶") { self.rightClick(self.smallText(w)); usleep(700_000); self.shoot2(dir: dir, name: "12a"); self.key(53); usleep(300_000); self.pick(self.smallText(w), "取消自动隐藏") }
+                    self.move(mid); usleep(1_500_000)
+                }),
+                ("13 第一张再开自动隐藏，按右键菜单收回第二张，从主页重新开：先露出来再藏", {
+                    if let w = self.smallWindow(text: "买牛奶") { self.pick(self.smallText(w), "自动隐藏"); usleep(500_000) }
+                    if let p = strip("第二张") { self.move(p); usleep(900_000) }
+                    if let w = self.smallWindow(text: "第二张") { self.pick(self.smallText(w), "收回"); usleep(700_000) }
+                    guard let id = self.onMain({ self.store.notes.first { $0.text == "第二张" }?.id }) else { return }
+                    self.pick(self.center(self.mainSpot("tile.\(id)")), "开在最前面"); usleep(500_000)
+                    self.shoot2(dir: dir, name: "13a"); self.move(mid); usleep(2_500_000)
+                }),
+            ]
+        } else if part == 8 {
+            steps = [
+                ("81 重新打开应用：两张还藏在原来的边上", { usleep(800_000) }),
+                ("82 鼠标停到左边那条上：滑出来", {
+                    if let w = self.smallWindow(text: "第二张") { self.move(self.onMain { NSPoint(x: NSScreen.main!.frame.minX + 2, y: w.panel.frame.midY) }); usleep(900_000) }
+                }),
+            ]
         } else if part == 13 {
             // 环境变量 WORD 是这次写的字，LIVE 是写完再开多少秒才退出
             let env = ProcessInfo.processInfo.environment

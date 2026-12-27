@@ -134,6 +134,8 @@ extension AppDelegate {
             m.addItem(ActionItem("新建小便签", "macwindow") { self.store.newFloatingNote() })
             m.addItem(ActionItem("打开主页", "square.grid.2x2") { self.showMain() })
             m.addItem(.separator())
+            let auto = f.autoHide
+            m.addItem(ActionItem(auto ? "取消自动隐藏" : "自动隐藏", auto ? "eye" : "eye.slash") { f.setAutoHide(!auto) })
             m.addItem(ActionItem("收回", "xmark") { self.store.retractSmall(id) })
             m.addItem(.separator())
             m.addItem(ActionItem("删除", "trash") { self.deleteHere(id) })

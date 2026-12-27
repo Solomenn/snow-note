@@ -76,6 +76,19 @@ PID=$!
 for i in $(seq 1 250); do kill -0 $PID 2>/dev/null || break; sleep 1; done
 kill $PID 2>/dev/null || true
 
+# 小便签自动隐藏，再重新打开应用
+pkill -x SnowNote 2>/dev/null || true
+rm -rf "$HOME/Library/Application Support/SnowNote"
+defaults delete com.solomenn.snownote 2>/dev/null || true
+mkdir -p shots/edge
+for part in 7 8; do
+  ./build/SnowNote.app/Contents/MacOS/SnowNote --scenario$part "$PWD/shots/edge" &
+  PID=$!
+  for i in $(seq 1 120); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+  kill $PID 2>/dev/null || true
+  sleep 1
+done
+
 # 便签文件坏了、同时打开两份：便签不能丢。结果写进 shots/files.txt
 {
   BIN="$PWD/build/SnowNote.app/Contents/MacOS/SnowNote"; D="$HOME/Library/Application Support/SnowNote"

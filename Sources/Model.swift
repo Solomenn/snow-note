@@ -21,6 +21,7 @@ struct Note: Identifiable, Codable, Equatable {
     var slot: Int? = nil      // 删的时候排在第几张，放回去时用
     var wasOnGlass: Bool? = nil    // 删的时候正显示在雪景玻璃上，放回去时用；没删就是 nil
     var wasFloating: Bool? = nil   // 删的时候小便签正开着，放回去时用；没删就是 nil
+    var tucked: Bool?        // 小便签开了自动隐藏
 
     // 两块字都是空的
     var isBlank: Bool { (text + sky).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -50,6 +51,7 @@ extension Note {
         binned = try c.decodeIfPresent(Date.self, forKey: .binned)
         slot = try c.decodeIfPresent(Int.self, forKey: .slot)
         wasOnGlass = try c.decodeIfPresent(Bool.self, forKey: .wasOnGlass)
+        tucked = try c.decodeIfPresent(Bool.self, forKey: .tucked)
         wasFloating = try c.decodeIfPresent(Bool.self, forKey: .wasFloating)
     }
 }
@@ -311,6 +313,11 @@ final class Store: ObservableObject {
     // 开在最前面 / 收回
     func setFloating(_ id: UUID, _ on: Bool) {
         if let i = notes.firstIndex(where: { $0.id == id }), notes[i].floating != on { notes[i].floating = on }
+    }
+
+    // 小便签的自动隐藏：开、关
+    func setTucked(_ id: UUID, _ on: Bool) {
+        if let i = notes.firstIndex(where: { $0.id == id }) { notes[i].tucked = on ? true : nil }
     }
 
     // 记下浮着的小窗左上角的位置

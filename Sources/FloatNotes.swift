@@ -40,6 +40,8 @@ final class FloatNotesManager {
             if e.modifierFlags.contains(.control) { return e }   // 按住 Control 点 = 右键
             // 小窗四周留了 10 点给阴影，所以从窗口顶往下 10 点之后的那一条才是便签自己的最上面
             let p = e.locationInWindow
+            // 自动隐藏的便签还藏着、或正在滑：先滑出来，光标放进字里。这时候不拖、不调大小
+            if win.catchClick(e) { return nil }
             if let edge = ResizeEdge.at(p, card: NSRect(origin: .zero, size: win.panel.frame.size).insetBy(dx: 10, dy: 10)) {
                 win.resize(edge, e)
                 return nil
@@ -63,7 +65,10 @@ final class FloatNotesManager {
             windows[id] = nil
         }
         for id in want.sorted(by: { $0.uuidString < $1.uuidString }) where windows[id] == nil {
-            windows[id] = FloatNoteWindow(store: store, id: id, others: windows.values.map { $0.panel.frame }, launching: launching)
+            let w = FloatNoteWindow(store: store, id: id, others: windows.values.map { $0.panel.frame }, launching: launching)
+            windows[id] = w
+            w.siblings = { [weak self, weak w] in self?.windows.values.filter { $0 !== w } ?? [] }
+            w.startAutoHide(launching: launching)
         }
         windows.values.forEach { $0.relayout() }
     }
@@ -87,6 +92,17 @@ final class FloatNoteWindow {
     let store: Store
     let panel: KeyPanel
     private let host: NSHostingView<AnyView>
+
+    // 自动隐藏（右键菜单里开、关）
+    var siblings: () -> [FloatNoteWindow] = { [] }       // 其他开着的小便签
+    private(set) var hidden = false                      // 现在是不是藏着、只露一条边
+    private var sliding = false                          // 正在滑进、滑出
+    private var slides = 0                               // 滑过几次：上一次没滑完又滑了，上一次的收尾就不做
+    private var slot: (screen: NSRect, left: Bool, shown: NSRect)?   // 贴着哪块屏幕的哪条边、滑出来时在哪里
+    private var watch: Timer?                            // 滑出来以后，看鼠标有没有离开
+    private var outSince: Date?                          // 鼠标从什么时候起不在便签上
+    private let sensor = EdgeSensor()
+    static let peek: CGFloat = 8                         // 藏着时露出来多宽
 
     // others：已经开着的小便签在屏幕上的外框。launching：是不是正在把上次开着的开出来
     init(store: Store, id: UUID, others: [NSRect], launching: Bool) {
@@ -135,9 +151,12 @@ final class FloatNoteWindow {
             }
         }
 
-        // 拖到新位置后，记下左上角
+        sensor.enter = { [weak self] in self?.mouseEntered() }
+        host.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: sensor))
+
+        // 拖到新位置后，记下左上角。自动隐藏在滑的时候、藏着的时候不记，记的一直是滑出来的位置
         NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
-            guard let self, !self.resizing else { return }   // 拖边时位置也会变，等松手再一起记
+            guard let self, !self.resizing, !self.sliding, !self.hidden else { return }   // 拖边时位置也会变，等松手再一起记
             self.store.setFloatPosition(self.id, x: Double(self.panel.frame.minX), y: Double(self.panel.frame.maxY))
         }
         DispatchQueue.main.async { [weak self] in self?.keepOnScreen() }   // 等这个窗口登记好再改数据
@@ -191,6 +210,13 @@ final class FloatNoteWindow {
 
     // 原来的位置已经不在任何屏幕上（例如拔掉了外接屏）：挪回现在的屏幕。挪完由上面那段"拖到新位置后"记下来
     func keepOnScreen() {
+        if autoHide {
+            guard !sliding, let s = findSlot() else { return }
+            slot = s
+            panel.setFrame(hidden ? Self.tuckedFrame(s) : s.shown, display: true)
+            remember(s.shown)
+            return
+        }
         if let f = panel.frame.movedOnScreen() { panel.setFrame(f, display: true) }
     }
 
@@ -225,6 +251,7 @@ final class FloatNoteWindow {
 
     // 字变多变少时，左上角不动，高度跟着变
     func relayout() {
+        if sliding { return }   // 正在滑：滑完会再量一次
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         let top = panel.frame.maxY
@@ -233,11 +260,168 @@ final class FloatNoteWindow {
         }
     }
 
+    // MARK: 自动隐藏
+    // 开着时：便签滑到最近的屏幕左边或右边，只露 8 点。鼠标移到露出来的地方 → 滑出来；鼠标离开半秒 → 滑回去
+    // 光标在便签里（正在写字）→ 不滑回去，点了别处才滑
+
+    var autoHide: Bool { store.notes.first { $0.id == id }?.tucked == true }
+
+    // 右键菜单里点"自动隐藏" → 马上滑到边上；点"取消自动隐藏" → 停在滑出来的位置，不再动
+    func setAutoHide(_ on: Bool) {
+        store.setTucked(id, on)
+        if on { hide() } else {
+            stopWatching()
+            if hidden { hidden = false; if let s = slot { slide(to: s.shown) } }
+        }
+    }
+
+    // 便签刚开出来。正在重新打开应用 → 直接藏在边上，和退出前一样；从主页单独开这一张 → 先露出来，让人看见在哪
+    func startAutoHide(launching: Bool) {
+        guard autoHide, let s = findSlot() else { return }
+        slot = s
+        hidden = launching
+        panel.setFrame(launching ? Self.tuckedFrame(s) : s.shown, display: true)
+        DispatchQueue.main.async { [weak self] in self?.remember(s.shown) }
+        if !launching { startWatching(grace: 1.5) }
+    }
+
+    private func remember(_ r: NSRect) { store.setFloatPosition(id, x: Double(r.minX), y: Double(r.maxY)) }
+
+    private func hide() {
+        guard autoHide, !hidden, let s = findSlot() else { return }
+        stopWatching()
+        slot = s
+        hidden = true
+        remember(s.shown)
+        let hadKeys = panel.isKeyWindow
+        if hadKeys { panel.makeFirstResponder(nil) }
+        slide(to: Self.tuckedFrame(s)) { [weak self] in
+            // 藏好以后不再接键盘，免得按 Esc、打字都进了看不见的便签
+            guard hadKeys, let p = self?.panel, p.isKeyWindow else { return }
+            p.orderOut(nil)
+            p.orderFrontRegardless()
+        }
+    }
+
+    private func reveal() {
+        guard hidden, let s = slot else { return }
+        hidden = false
+        // 藏着的时候字可能在主页里改过，高度按现在的来
+        let h = panel.frame.height
+        slide(to: NSRect(x: s.shown.minX, y: s.shown.maxY - h, width: panel.frame.width, height: h))
+        startWatching(grace: 0)
+    }
+
+    // 停够 0.15 秒才滑出来：鼠标只是路过屏幕边、去点滚动条时不打扰
+    private func mouseEntered() {
+        guard hidden else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self, self.hidden, NSEvent.pressedMouseButtons == 0, self.mouseInside else { return }
+            self.reveal()
+        }
+    }
+
+    private var mouseInside: Bool { panel.frame.insetBy(dx: -2, dy: 0).contains(NSEvent.mouseLocation) }
+
+    // 藏着或正在滑的时候被点了一下
+    func catchClick(_ e: NSEvent) -> Bool {
+        guard hidden || (sliding && autoHide) else { return false }
+        reveal()
+        panel.makeKey()
+        panel.putCaret(at: e)
+        return true
+    }
+
+    private func startWatching(grace: Double) {
+        stopWatching()
+        outSince = grace > 0 ? Date().addingTimeInterval(grace) : nil
+        // 只在滑出来以后才看；右键菜单开着、拖动、调大小时这个计时器自己会停
+        watch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            if self.mouseInside || self.panel.isKeyWindow || NSEvent.pressedMouseButtons != 0 { self.outSince = nil; return }
+            let since = self.outSince ?? Date()
+            self.outSince = since
+            if Date().timeIntervalSince(since) >= 0.5 { self.hide() }
+        }
+    }
+
+    private func stopWatching() { watch?.invalidate(); watch = nil; outSince = nil }
+
+    private func slide(to r: NSRect, _ done: (() -> Void)? = nil) {
+        slides += 1
+        let n = slides
+        sliding = true
+        let finish = { [weak self] in
+            guard let self, self.slides == n else { return }
+            self.panel.setFrame(r, display: true)
+            self.sliding = false
+            self.relayout()
+            done?()
+        }
+        guard FX.on else { finish(); return }
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = 0.24
+            c.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(r, display: true)
+        }, completionHandler: finish)
+    }
+
+    // 藏着时的位置：往屏幕外面挪，只留 8 点（窗口四周另有 10 点是阴影）
+    private static func tuckedFrame(_ s: (screen: NSRect, left: Bool, shown: NSRect)) -> NSRect {
+        var r = s.shown
+        r.origin.x = s.left ? s.screen.minX - r.width + 10 + peek : s.screen.maxX - 10 - peek
+        return r
+    }
+
+    // 贴到哪里：从记下的位置出发，看它在哪块屏幕，左右哪边近就贴哪边。
+    // 那条边外面接着另一块屏幕，或者程序坞就在那条边 → 换另一条边（不然会滑到隔壁屏幕上，或压在程序坞下面）
+    // 高度不变；同一条边上已经有别的自动隐藏便签占着 → 挪到最近的空处，不然后面那张露不出来、碰不到
+    private func findSlot() -> (screen: NSRect, left: Bool, shown: NSRect)? {
+        let size = panel.frame.size
+        var r = panel.frame
+        if let n = store.notes.first(where: { $0.id == id }), let x = n.fx, let y = n.fy {
+            r = NSRect(x: x, y: y - size.height, width: size.width, height: size.height)
+        }
+        let screens = NSScreen.screens
+        func common(_ s: NSScreen) -> CGFloat { let i = s.frame.intersection(r); return i.width * i.height }
+        guard let near = screens.max(by: { common($0) < common($1) }) else { return nil }
+        let home = common(near) > 0 ? near : (NSScreen.main ?? near)
+        func open(_ s: NSScreen, _ left: Bool) -> Bool {
+            let f = s.frame, v = s.visibleFrame
+            if (left ? v.minX - f.minX : f.maxX - v.maxX) > 8 { return false }
+            let outside = NSRect(x: left ? f.minX - 20 : f.maxX, y: r.minY, width: 20, height: r.height)
+            return !screens.contains { $0 != s && $0.frame.intersects(outside) }
+        }
+        let nearLeft = r.midX < home.frame.midX
+        var pick = (home, nearLeft)
+        let all = [(home, nearLeft), (home, !nearLeft)] + screens.filter { $0 != home }.flatMap { [($0, true), ($0, false)] }
+        if let ok = all.first(where: { open($0.0, $0.1) }) { pick = ok }
+        let (s, left) = pick
+        let f = s.frame, v = s.visibleFrame
+
+        func fit(_ y: CGFloat) -> CGFloat { min(max(y, v.minY), v.maxY - size.height) }
+        let taken = siblings().filter(\.autoHide).compactMap(\.slot).filter { $0.screen == f && $0.left == left }.map(\.shown)
+        func clear(_ y: CGFloat) -> Bool { !taken.contains { y < $0.maxY - 14.5 && $0.minY + 14.5 < y + size.height } }
+        let y0 = fit(r.minY)
+        let tries = [y0] + taken.flatMap { [$0.maxY - 14, $0.minY - size.height + 14] }
+            .filter { fit($0) == $0 }.sorted { abs($0 - y0) < abs($1 - y0) }
+        let y = tries.first(where: clear) ?? y0
+        return (f, left, NSRect(x: left ? f.minX : f.maxX - size.width, y: y, width: size.width, height: size.height))
+    }
+
     func close(deleted: Bool) {
+        stopWatching()
         NotificationCenter.default.removeObserver(self)
         if deleted { SnowDust.fall(from: Self.card(panel.frame), above: panel.level) }
         panel.popOut(deleted: deleted)
     }
+}
+
+// 鼠标移到窗口上时告诉便签
+final class EdgeSensor: NSObject {
+    var enter: () -> Void = {}
+    @objc func mouseEntered(with e: NSEvent) { enter() }
+    @objc func mouseExited(with e: NSEvent) {}
 }
 
 // 小窗的样子：整块磨砂透明玻璃，没有雪景；最上面一条空白是拖动用的。
