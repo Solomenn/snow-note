@@ -28,8 +28,9 @@ final class FloatNotesManager {
         }
         // 光标在小窗里按 Esc：收回这张。拼音还没选定时，Esc 是取消拼音，交给输入法
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, e.keyCode == 53, NSApp.modalWindow == nil,
-                  let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
+            guard let self, let win = self.windows.values.first(where: { $0.panel === e.window }) else { return e }
+            win.writing = true
+            guard e.keyCode == 53, NSApp.modalWindow == nil else { return e }
             if (win.panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return e }
             self.store.retractSmall(win.id)
             return nil
@@ -51,6 +52,7 @@ final class FloatNotesManager {
                 win.panel.performDrag(with: e)
                 return nil
             }
+            win.writing = true   // 点在字上
             return e
         }
     }
@@ -101,6 +103,7 @@ final class FloatNoteWindow {
     private var sliding = false                          // 正在滑进、滑出
     private var slides = 0                               // 滑过几次：上一次没滑完又滑了，上一次的收尾就不做
     private var slot: (screen: NSRect, left: Bool, shown: NSRect)?   // 贴着哪块屏幕的哪条边、滑出来时在哪里
+    var writing = false                                  // 点过这张的字、或在这张里打过字，之后还没点别处。只拖动、只右键不算
     private var watch: Timer?                            // 滑出来以后，看鼠标有没有离开
     private var outSince: Date?                          // 鼠标从什么时候起不在便签上
     private let sensor = EdgeSensor()
@@ -246,7 +249,7 @@ final class FloatNoteWindow {
             self.panel.setFrame(NSRect(x: edge.left ? f0.maxX - w : f0.minX, y: f0.maxY - h, width: w, height: h), display: true)
         }
         resizing = false
-        guard dragged else { panel.putCaret(at: down); return }
+        guard dragged else { writing = true; panel.putCaret(at: down); return }
         store.setFloatFrame(id, w: Double(dims.w), h: dims.h.map { Double($0) },
                             x: Double(panel.frame.minX), y: Double(panel.frame.maxY))
     }
@@ -264,7 +267,7 @@ final class FloatNoteWindow {
 
     // MARK: 自动隐藏
     // 开着时：便签滑到最近的屏幕左边或右边，只露 8 点。鼠标移到露出来的地方 → 滑出来；鼠标离开半秒 → 滑回去
-    // 光标在便签里（正在写字）→ 不滑回去，点了别处才滑
+    // 点过便签里的字、正在写 → 不滑回去，点了别处才滑
 
     var autoHide: Bool { store.notes.first { $0.id == id }?.tucked == true }
 
@@ -294,6 +297,7 @@ final class FloatNoteWindow {
         stopWatching()
         slot = s
         hidden = true
+        writing = false
         remember(s.shown)
         let hadKeys = panel.isKeyWindow
         if hadKeys { panel.makeFirstResponder(nil) }
@@ -329,6 +333,7 @@ final class FloatNoteWindow {
     func catchClick(_ e: NSEvent) -> Bool {
         guard hidden || (sliding && autoHide) else { return false }
         reveal()
+        writing = true
         panel.makeKey()
         panel.putCaret(at: e)
         return true
@@ -340,7 +345,8 @@ final class FloatNoteWindow {
         // 只在滑出来以后才看；右键菜单开着、拖动、调大小时这个计时器自己会停
         watch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
-            if self.mouseInside || self.panel.isKeyWindow || NSEvent.pressedMouseButtons != 0 { self.outSince = nil; return }
+            if !self.panel.isKeyWindow { self.writing = false }
+            if self.mouseInside || self.writing || NSEvent.pressedMouseButtons != 0 { self.outSince = nil; return }
             let since = self.outSince ?? Date()
             self.outSince = since
             if Date().timeIntervalSince(since) >= 0.5 { self.hide() }

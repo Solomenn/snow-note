@@ -363,7 +363,14 @@ extension AppDelegate {
                 }),
                 ("12 第一张滑出来，右键取消自动隐藏，鼠标移开：一直在", {
                     if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
-                    if let w = self.smallWindow(text: "买牛奶") { self.rightClick(self.smallText(w)); usleep(700_000); self.shoot2(dir: dir, name: "12a"); self.key(53); usleep(300_000); self.pick(self.smallText(w), "取消自动隐藏") }
+                    if let w = self.smallWindow(text: "买牛奶") { self.rightClick(self.smallText(w)); usleep(700_000); self.shoot2(dir: dir, name: "12a"); self.key(53); usleep(300_000)
+                        self.move(mid); usleep(1_300_000); Store.trace("只右键看了菜单，移开后 x=\(self.onMain { Int(w.panel.frame.minX) })（应该是 1006）")
+                        if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
+                        // 键盘在便签上、但没点过字：拖一下，移开也要藏
+                        self.onMain { w.panel.makeKey() }; let h = self.smallHeader(w); self.drag(h, NSPoint(x: h.x - 60, y: h.y)); self.move(mid); usleep(1_300_000)
+                        Store.trace("只拖了一下，移开后 x=\(self.onMain { Int(w.panel.frame.minX) })（应该是 1006）")
+                        if let p = strip("买牛奶") { self.move(p); usleep(900_000) }
+                        self.pick(self.smallText(w), "取消自动隐藏") }
                     self.move(mid); usleep(1_500_000)
                 }),
                 ("13 第一张再开自动隐藏，按右键菜单收回第二张，从主页重新开：先露出来再藏", {
